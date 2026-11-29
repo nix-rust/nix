@@ -388,6 +388,15 @@ libc_bitflags! {
         /// Indicates that this message is not a user message but an SCTP notification.
         #[cfg(target_os = "linux")]
         MSG_NOTIFICATION;
+        /// The caller has more data to send: a per-call `TCP_CORK` on TCP
+        /// sockets; on UDP sockets, the data up to and including the next
+        /// call without this flag is sent as a single datagram.
+        /// (For more details, see [send(2)](https://man7.org/linux/man-pages/man2/send.2.html)).
+        ///
+        /// Shares its value with the SCTP receive flag `MSG_NOTIFICATION`,
+        /// whose name `Debug` shows on Linux.
+        #[cfg(linux_android)]
+        MSG_MORE;
     }
 }
 
