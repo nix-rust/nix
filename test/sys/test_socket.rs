@@ -326,6 +326,35 @@ pub fn test_socketpair() {
     assert_eq!(&buf[..], b"hello");
 }
 
+#[cfg(linux_android)]
+#[test]
+pub fn test_send_msg_more() {
+    use nix::sys::socket::{send, MsgFlags};
+    use std::net::UdpSocket;
+    use std::time::Duration;
+
+    let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+    receiver
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+    sender.connect(receiver.local_addr().unwrap()).unwrap();
+
+    // With MSG_MORE, both sends are merged into a single datagram.
+    assert_eq!(
+        send(sender.as_raw_fd(), b"hel", MsgFlags::MSG_MORE).unwrap(),
+        3
+    );
+    assert_eq!(
+        send(sender.as_raw_fd(), b"lo", MsgFlags::empty()).unwrap(),
+        2
+    );
+
+    let mut buf = [0; 16];
+    let len = receiver.recv(&mut buf).unwrap();
+    assert_eq!(&buf[..len], b"hello");
+}
+
 #[test]
 #[cfg_attr(target_os = "cygwin", ignore)]
 pub fn test_recvmsg_sockaddr_un() {
