@@ -3757,11 +3757,13 @@ impl User {
                     let pwd = unsafe { pwd.assume_init() };
                     return Ok(Some(User::from(&pwd)));
                 }
-            } else if Errno::last() == Errno::ERANGE {
+            } else if Errno::from_raw(error) == Errno::ERANGE {
                 // Trigger the internal buffer resizing logic.
                 reserve_double_buffer_size(&mut cbuf, buflimit)?;
             } else {
-                return Err(Errno::last());
+                // The *_r functions return the error number; POSIX does not
+                // require them to set errno, and bionic restores it.
+                return Err(Errno::from_raw(error));
             }
         }
     }
@@ -3917,11 +3919,13 @@ impl Group {
                     let grp = unsafe { grp.assume_init() };
                     return Ok(Some(Group::from(&grp)));
                 }
-            } else if Errno::last() == Errno::ERANGE {
+            } else if Errno::from_raw(error) == Errno::ERANGE {
                 // Trigger the internal buffer resizing logic.
                 reserve_double_buffer_size(&mut cbuf, buflimit)?;
             } else {
-                return Err(Errno::last());
+                // The *_r functions return the error number; POSIX does not
+                // require them to set errno, and bionic restores it.
+                return Err(Errno::from_raw(error));
             }
         }
     }
@@ -3978,6 +3982,57 @@ impl Group {
                 libc::getgrnam_r(name.as_ptr(), grp, cbuf, cap, res)
             })
         }
+    }
+}
+#[cfg(all(test, not(target_os = "redox")))]
+mod from_anything_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    // Bionic's getgrnam_r returns ENOENT for an unknown name and restores
+    // errno to its value from before the call, so only the returned code
+    // tells what happened. errno is cleared to show it is not read.
+
+    #[test]
+    fn user_lookup_error_is_the_returned_code() {
+        Errno::clear();
+        let res = unsafe { User::from_anything(|_, _, _, _| libc::EIO) };
+        assert_eq!(res.err(), Some(Errno::EIO));
+    }
+
+    #[test]
+    fn group_lookup_error_is_the_returned_code() {
+        Errno::clear();
+        let res = unsafe { Group::from_anything(|_, _, _, _| libc::EIO) };
+        assert_eq!(res.err(), Some(Errno::EIO));
+    }
+
+    #[test]
+    fn user_lookup_retries_on_a_returned_erange() {
+        Errno::clear();
+        let calls = Cell::new(0);
+        let res = unsafe {
+            User::from_anything(|_, _, _, _| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 { libc::ERANGE } else { 0 }
+            })
+        };
+        assert!(matches!(res, Ok(None)), "{res:?}");
+        assert_eq!(calls.get(), 2);
+    }
+
+    #[test]
+    fn group_lookup_retries_on_a_returned_erange() {
+        Errno::clear();
+        let calls = Cell::new(0);
+        let res = unsafe {
+            Group::from_anything(|_, _, _, _| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 { libc::ERANGE } else { 0 }
+            })
+        };
+        assert!(matches!(res, Ok(None)), "{res:?}");
+        assert_eq!(calls.get(), 2);
     }
 }
 }
