@@ -367,6 +367,111 @@ pub fn test_recvmsg_sockaddr_un() {
     assert_eq!(sockaddr, received.address.unwrap());
 }
 
+/// Linux reports `sizeof(sockaddr_un) + 1` for a pathname that fills
+/// `sun_path` and has no NUL. `recvfrom` / `getsockname` must return the
+/// 108-byte path instead of copying that length into a `sockaddr_un`.
+#[cfg(linux_android)]
+#[test]
+pub fn test_unix_addr_full_sun_path() {
+    use nix::sys::socket::{
+        recvfrom, recvmsg, sendto, socket, MsgFlags, SockFlag, SockType,
+        SockaddrLike, SockaddrStorage,
+    };
+    use std::io::IoSliceMut;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let dir_bytes = dir.path().as_os_str().as_bytes();
+    let struct_len = std::mem::size_of::<libc::sockaddr_un>();
+    let path_cap = unsafe { std::mem::zeroed::<libc::sockaddr_un>() }
+        .sun_path
+        .len();
+    assert!(
+        dir_bytes.len() + 1 < path_cap,
+        "temp dir is too long to build a full sun_path"
+    );
+    let name_len = path_cap - dir_bytes.len() - 1;
+    let mut full = dir_bytes.to_vec();
+    full.push(b'/');
+    full.extend(std::iter::repeat(b'x').take(name_len));
+    assert_eq!(full.len(), path_cap);
+
+    let recv_path = dir.path().join("r");
+    let recv_addr = UnixAddr::new(&recv_path).unwrap();
+    let recv_fd = socket(
+        AddressFamily::Unix,
+        SockType::Datagram,
+        SockFlag::empty(),
+        None,
+    )
+    .unwrap();
+    nix::sys::socket::bind(recv_fd.as_raw_fd(), &recv_addr).unwrap();
+
+    let peer = socket(
+        AddressFamily::Unix,
+        SockType::Datagram,
+        SockFlag::empty(),
+        None,
+    )
+    .unwrap();
+    let mut sun: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    sun.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    for (i, byte) in full.iter().enumerate() {
+        sun.sun_path[i] = *byte as libc::c_char;
+    }
+    let rc = unsafe {
+        libc::bind(
+            peer.as_raw_fd(),
+            (&sun as *const libc::sockaddr_un).cast(),
+            struct_len as libc::socklen_t,
+        )
+    };
+    assert_eq!(rc, 0, "bind: {}", std::io::Error::last_os_error());
+
+    let bound: UnixAddr = getsockname(peer.as_raw_fd()).unwrap();
+    assert_eq!(
+        bound.path().unwrap().as_os_str().as_bytes(),
+        full.as_slice()
+    );
+    assert_eq!(bound.len() as usize, struct_len);
+
+    let stored: SockaddrStorage = getsockname(peer.as_raw_fd()).unwrap();
+    let stored_addr = stored.as_unix_addr().expect("unix address");
+    assert_eq!(
+        stored_addr.path().unwrap().as_os_str().as_bytes(),
+        full.as_slice()
+    );
+    assert_eq!(stored.len() as usize, struct_len);
+
+    sendto(peer.as_raw_fd(), b"hi", &recv_addr, MsgFlags::empty()).unwrap();
+    let mut buf = [0u8; 8];
+    let (n, from) =
+        recvfrom::<UnixAddr>(recv_fd.as_raw_fd(), &mut buf).unwrap();
+    assert_eq!(n, 2);
+    assert_eq!(&buf[..n], b"hi");
+    let from = from.expect("peer address");
+    assert_eq!(from.path().unwrap().as_os_str().as_bytes(), full.as_slice());
+    assert_eq!(from.len() as usize, struct_len);
+
+    sendto(peer.as_raw_fd(), b"yo", &recv_addr, MsgFlags::empty()).unwrap();
+    let mut buf = [0u8; 8];
+    let mut iov = [IoSliceMut::new(&mut buf)];
+    let msg = recvmsg::<UnixAddr>(
+        recv_fd.as_raw_fd(),
+        &mut iov,
+        None,
+        MsgFlags::empty(),
+    )
+    .unwrap();
+    assert_eq!(msg.bytes, 2);
+    let msg_addr = msg.address.expect("peer address");
+    assert_eq!(
+        msg_addr.path().unwrap().as_os_str().as_bytes(),
+        full.as_slice()
+    );
+    assert_eq!(msg_addr.len() as usize, struct_len);
+}
+
 #[test]
 pub fn test_std_conversions() {
     use nix::sys::socket::*;

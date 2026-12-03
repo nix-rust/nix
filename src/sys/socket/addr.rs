@@ -545,9 +545,7 @@ impl SockaddrLike for UnixAddr {
         Self: Sized,
     {
         if let Some(l) = len {
-            if (l as usize) < offset_of!(libc::sockaddr_un, sun_path)
-                || l > u8::MAX as libc::socklen_t
-            {
+            if (l as usize) < offset_of!(libc::sockaddr_un, sun_path) {
                 return None;
             }
         }
@@ -556,6 +554,10 @@ impl SockaddrLike for UnixAddr {
         }
         let mut su: libc::sockaddr_un = unsafe { mem::zeroed() };
         let sup = &mut su as *mut libc::sockaddr_un as *mut u8;
+        // Cap at the struct. Linux reports sizeof(sockaddr_un) + 1 when
+        // sun_path is full and has no NUL; that extra byte is not stored.
+        let max_len =
+            mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
         cfg_if! {
             if #[cfg(any(linux_android,
                          target_os = "fuchsia",
@@ -563,14 +565,32 @@ impl SockaddrLike for UnixAddr {
                          target_os = "redox",
                          target_os = "cygwin",
                 ))] {
-                let su_len = len.unwrap_or(
-                    mem::size_of::<libc::sockaddr_un>() as libc::socklen_t
-                );
+                let su_len = len.unwrap_or(max_len).min(max_len);
             } else {
-                let su_len = unsafe { len.unwrap_or((*addr).sa_len as libc::socklen_t) };
+                let su_len = unsafe {
+                    len.unwrap_or((*addr).sa_len as libc::socklen_t)
+                }
+                .min(max_len);
             }
         }
         unsafe { ptr::copy(addr as *const u8, sup, su_len as usize) };
+        // Platforms with an in-struct length must record the capped value.
+        // A shorter length is left as the caller provided it.
+        #[cfg(not(any(
+            linux_android,
+            target_os = "fuchsia",
+            solarish,
+            target_os = "redox",
+            target_os = "cygwin",
+        )))]
+        {
+            let reported = unsafe {
+                len.unwrap_or((*addr).sa_len as libc::socklen_t)
+            };
+            if reported > max_len {
+                su.sun_len = su_len as u8;
+            }
+        }
         Some(unsafe { Self::from_raw_parts(su, su_len as u8) })
     }
 
@@ -593,7 +613,9 @@ impl SockaddrLike for UnixAddr {
                          solarish,
                          target_os = "redox",
                 ))] {
-                self.sun_len = new_length as u8;
+                self.sun_len = new_length
+                    .min(mem::size_of::<libc::sockaddr_un>())
+                    as u8;
             }
         };
         Ok(())
@@ -1177,10 +1199,15 @@ impl SockaddrLike for SockaddrStorage {
                 if i32::from(ss.ss_family) == libc::AF_UNIX {
                     // Safe because we UnixAddr is strictly smaller than
                     // SockaddrStorage, and we just initialized the structure.
+                    // Same cap as `UnixAddr::from_raw`: a reported length of
+                    // `sizeof(sockaddr_un) + 1` is not a longer path.
+                    let sun_len = (len as usize)
+                        .min(mem::size_of::<libc::sockaddr_un>())
+                        as u8;
                     unsafe {
                         (*(&mut ss as *mut libc::sockaddr_storage
                             as *mut UnixAddr))
-                            .sun_len = len as u8;
+                            .sun_len = sun_len;
                     }
                 }
                 Some(Self { ss })
@@ -2442,6 +2469,99 @@ mod tests {
                 mem::size_of::<libc::sockaddr_un>(),
                 UnixAddr::size() as usize
             );
+        }
+
+        /// A pathname that fills `sun_path` has no room for a NUL. Linux
+        /// reports that address as `sizeof(sockaddr_un) + 1` bytes. The extra
+        /// byte is not part of the struct and must not be copied or treated
+        /// as part of the path.
+        #[test]
+        fn full_sun_path_length_is_capped_at_sockaddr_un() {
+            use memoffset::offset_of;
+            use std::os::unix::ffi::OsStrExt;
+            use std::ptr;
+
+            let struct_len = mem::size_of::<libc::sockaddr_un>();
+            let mut sun: libc::sockaddr_un = unsafe { mem::zeroed() };
+            sun.sun_family = libc::AF_UNIX as libc::sa_family_t;
+            sun.sun_path.fill(b'x' as libc::c_char);
+            #[cfg(not(any(
+                linux_android,
+                target_os = "fuchsia",
+                solarish,
+                target_os = "redox",
+                target_os = "cygwin",
+            )))]
+            {
+                sun.sun_len = struct_len as u8;
+            }
+
+            let reported = struct_len + 1;
+            let mut raw = vec![0u8; reported];
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    (&sun as *const libc::sockaddr_un).cast::<u8>(),
+                    raw.as_mut_ptr(),
+                    struct_len,
+                );
+            }
+            raw[struct_len] = 0xff;
+
+            let addr = unsafe {
+                UnixAddr::from_raw(
+                    raw.as_ptr().cast(),
+                    Some(reported as libc::socklen_t),
+                )
+            }
+            .expect("a full sun_path is a valid unix address");
+            let path = addr.path().expect("pathname");
+            let expect = struct_len - offset_of!(libc::sockaddr_un, sun_path);
+            assert_eq!(addr.path_len(), expect);
+            assert_eq!(path.as_os_str().len(), expect);
+            assert!(path.as_os_str().as_bytes().iter().all(|b| *b == b'x'));
+
+            #[cfg(any(
+                linux_android,
+                target_os = "fuchsia",
+                solarish,
+                target_os = "cygwin",
+            ))]
+            {
+                let storage = unsafe {
+                    SockaddrStorage::from_raw(
+                        raw.as_ptr().cast(),
+                        Some(reported as libc::socklen_t),
+                    )
+                }
+                .expect("sockaddr storage");
+                let stored = storage
+                    .as_unix_addr()
+                    .expect("length within sockaddr_un");
+                assert_eq!(stored.path_len(), expect);
+                assert_eq!(stored.path().unwrap().as_os_str().len(), expect);
+                assert_eq!(storage.len() as usize, struct_len);
+            }
+
+            #[cfg(any(
+                linux_android,
+                target_os = "fuchsia",
+                solarish,
+                target_os = "redox",
+            ))]
+            {
+                let mut exact = unsafe {
+                    UnixAddr::from_raw(
+                        raw.as_ptr().cast(),
+                        Some(struct_len as libc::socklen_t),
+                    )
+                }
+                .unwrap();
+                unsafe {
+                    exact.set_length(reported).unwrap();
+                }
+                assert_eq!(exact.path_len(), expect);
+                assert_eq!(exact.len() as usize, struct_len);
+            }
         }
     }
 }
