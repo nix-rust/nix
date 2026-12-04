@@ -163,6 +163,14 @@ impl<'fd> DoubleEndedIterator for Fds<'_, 'fd> {
 
 impl FusedIterator for Fds<'_, '_> {}
 
+/// `FdSet` holds only `FD_SETSIZE` bits, but the kernel reads and writes `nfds` bits of each set.
+fn check_nfds(nfds: c_int) -> Result<()> {
+    if usize::try_from(nfds).map_or(false, |n| n > FD_SETSIZE) {
+        return Err(Errno::EINVAL);
+    }
+    Ok(())
+}
+
 /// Monitors file descriptors for readiness
 ///
 /// Returns the total number of ready file descriptors in all sets. The sets are changed so that all
@@ -174,7 +182,7 @@ impl FusedIterator for Fds<'_, '_> {}
 ///
 /// * `nfds`: The highest file descriptor set in any of the passed `FdSet`s, plus 1. If `None`, this
 ///   is calculated automatically by calling [`FdSet::highest`] on all descriptor sets and adding 1
-///   to the maximum of that.
+///   to the maximum of that. Fails with `EINVAL` if it exceeds `FD_SETSIZE`.
 /// * `readfds`: File descriptors to check for being ready to read.
 /// * `writefds`: File descriptors to check for being ready to write.
 /// * `errorfds`: File descriptors to check for pending error conditions.
@@ -221,6 +229,8 @@ where
             + 1
     });
 
+    check_nfds(nfds)?;
+
     let readfds = readfds
         .map(|set| set as *mut _ as *mut libc::fd_set)
         .unwrap_or(null_mut());
@@ -258,7 +268,7 @@ use crate::sys::signal::SigSet;
 ///
 /// * `nfds`: The highest file descriptor set in any of the passed `FdSet`s, plus 1. If `None`, this
 ///   is calculated automatically by calling [`FdSet::highest`] on all descriptor sets and adding 1
-///   to the maximum of that.
+///   to the maximum of that. Fails with `EINVAL` if it exceeds `FD_SETSIZE`.
 /// * `readfds`: File descriptors to check for read readiness
 /// * `writefds`: File descriptors to check for write readiness
 /// * `errorfds`: File descriptors to check for pending error conditions.
@@ -303,6 +313,8 @@ where
             .max()
             .unwrap_or(-1) + 1
     });
+
+    check_nfds(nfds)?;
 
     let readfds = readfds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
     let writefds = writefds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
