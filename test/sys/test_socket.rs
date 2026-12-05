@@ -1399,6 +1399,121 @@ fn test_scm_rights_single_cmsg_multiple_fds() {
     thread.join().unwrap();
 }
 
+/// When the control buffer is too small, the kernel installs as many
+/// `SCM_RIGHTS` descriptors as fit, closes the rest and sets `MSG_CTRUNC`.
+/// `RecvMsg::cmsgs()` refuses to iterate a truncated buffer, so the caller has
+/// no way to reach those descriptors: they must not be left open.
+#[cfg(linux_android)]
+#[test]
+fn test_recvmsg_truncated_cmsgs_do_not_leak_fds() {
+    use nix::sys::socket::{recvmsg, sendmsg, ControlMessage, MsgFlags};
+    use std::io::{IoSlice, IoSliceMut};
+    use std::os::unix::io::{AsRawFd, RawFd};
+    use std::os::unix::net::UnixDatagram;
+
+    fn open_fds() -> usize {
+        std::fs::read_dir("/proc/self/fd").unwrap().count()
+    }
+
+    // A buffer with room for four descriptors, and one too small to hold even a
+    // single control message header.
+    for space_len in [cmsg_space!([RawFd; 4]).len(), 8] {
+        let (send, receive) = UnixDatagram::pair().unwrap();
+        // Twenty descriptors: the kernel delivers what fits and closes the rest.
+        let files: Vec<std::fs::File> = (0..20)
+            .map(|_| std::fs::File::open("/dev/null").unwrap())
+            .collect();
+        let fds: Vec<RawFd> = files.iter().map(|f| f.as_raw_fd()).collect();
+
+        let slice = [1u8];
+        let iov = [IoSlice::new(&slice)];
+        let cmsg = [ControlMessage::ScmRights(&fds)];
+        sendmsg::<()>(send.as_raw_fd(), &iov, &cmsg, MsgFlags::empty(), None)
+            .unwrap();
+
+        let before = open_fds();
+        let mut buf = [0u8; 8];
+        let mut iovec = [IoSliceMut::new(&mut buf)];
+        let mut space = vec![0u8; space_len];
+        let msg = recvmsg::<()>(
+            receive.as_raw_fd(),
+            &mut iovec,
+            Some(&mut space[..]),
+            MsgFlags::empty(),
+        )
+        .unwrap();
+        assert!(msg.flags.contains(MsgFlags::MSG_CTRUNC));
+        assert!(
+            msg.cmsgs().is_err(),
+            "a truncated control buffer must not be iterated"
+        );
+
+        assert_eq!(
+            before,
+            open_fds(),
+            "descriptors delivered in a truncated control message were left open"
+        );
+    }
+}
+
+/// Same as `test_recvmsg_truncated_cmsgs_do_not_leak_fds`, for the multi-message
+/// receive path.
+#[cfg(linux_android)]
+#[test]
+fn test_recvmmsg_truncated_cmsgs_do_not_leak_fds() {
+    use nix::sys::socket::{
+        recvmmsg, sendmsg, ControlMessage, MsgFlags, MultiHeaders,
+    };
+    use std::io::{IoSlice, IoSliceMut};
+    use std::os::unix::io::{AsRawFd, RawFd};
+    use std::os::unix::net::UnixDatagram;
+
+    fn open_fds() -> usize {
+        std::fs::read_dir("/proc/self/fd").unwrap().count()
+    }
+
+    for space_len in [cmsg_space!([RawFd; 4]).len(), 8] {
+        let (send, receive) = UnixDatagram::pair().unwrap();
+        let files: Vec<std::fs::File> = (0..20)
+            .map(|_| std::fs::File::open("/dev/null").unwrap())
+            .collect();
+        let fds: Vec<RawFd> = files.iter().map(|f| f.as_raw_fd()).collect();
+
+        let slice = [1u8];
+        let iov = [IoSlice::new(&slice)];
+        let cmsg = [ControlMessage::ScmRights(&fds)];
+        sendmsg::<()>(send.as_raw_fd(), &iov, &cmsg, MsgFlags::empty(), None)
+            .unwrap();
+
+        let before = open_fds();
+        let mut buf = [0u8; 8];
+        let mut iovec = [[IoSliceMut::new(&mut buf)]];
+        let mut data =
+            MultiHeaders::<()>::preallocate(1, Some(vec![0u8; space_len]));
+        let msgs: Vec<_> = recvmmsg(
+            receive.as_raw_fd(),
+            &mut data,
+            iovec.iter_mut(),
+            MsgFlags::empty(),
+            None,
+        )
+        .unwrap()
+        .collect();
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0].flags.contains(MsgFlags::MSG_CTRUNC));
+        assert!(
+            msgs[0].cmsgs().is_err(),
+            "a truncated control buffer must not be iterated"
+        );
+
+        assert_eq!(
+            before,
+            open_fds(),
+            "descriptors delivered in a truncated control message were left open"
+        );
+    }
+}
+
 // Verify `sendmsg` builds a valid `msghdr` when passing an empty
 // `cmsgs` argument.  This should result in a msghdr with a nullptr
 // msg_control field and a msg_controllen of 0 when calling into the
