@@ -702,6 +702,10 @@ impl<S> RecvMsg<'_, '_, S> {
     /// Iterate over the valid control messages pointed to by this msghdr. If
     /// allocated space for CMSGs was too small it is not safe to iterate,
     /// instead return an `Error::ENOBUFS` error.
+    ///
+    /// The kernel may still have stored some `SCM_RIGHTS` descriptors in a
+    /// buffer it had to truncate. On Linux and Android those are closed when
+    /// the message is received, so they are not leaked.
     pub fn cmsgs(&self) -> Result<CmsgIterator<'_>> {
 
         if self.mhdr.msg_flags & MSG_CTRUNC == MSG_CTRUNC {
@@ -2060,6 +2064,52 @@ impl<'a> Iterator for IoSliceIterator<'a> {
     }
 }
 
+/// Close the `SCM_RIGHTS` descriptors the kernel stored in a control buffer it
+/// had to truncate.
+///
+/// When the buffer is too small the kernel installs as many descriptors as fit,
+/// closes the rest, sets `MSG_CTRUNC`, and shortens `msg_controllen` and the
+/// `cmsg_len` of the message to the bytes it did store. [`RecvMsg::cmsgs`]
+/// refuses to iterate a truncated buffer, so those descriptors cannot be reached
+/// through the API and would stay open until the process exits. Close them,
+/// keeping the promise that a truncated buffer yields no control messages.
+///
+/// # Safety
+/// `mhdr` must describe a control buffer that `recvmsg` or `recvmmsg` filled in.
+#[cfg(linux_android)]
+unsafe fn close_truncated_cmsgs(mhdr: &msghdr) {
+    // A truncated receive stores either nothing, and then reports a control
+    // message length of zero, or one shortened control message.
+    if mhdr.msg_controllen == 0 {
+        return;
+    }
+
+    let mhdr = mhdr as *const msghdr;
+    let mut cmsg = unsafe { CMSG_FIRSTHDR(mhdr) };
+    while !cmsg.is_null() {
+        // Safe because the kernel bounds the message by msg_controllen.
+        let hdr = unsafe { &*cmsg };
+        let hdr_len = unsafe { CMSG_LEN(0) as usize };
+        if hdr.cmsg_level == libc::SOL_SOCKET
+            && hdr.cmsg_type == libc::SCM_RIGHTS
+            && hdr.cmsg_len >= hdr_len
+        {
+            let data = unsafe { CMSG_DATA(cmsg) };
+            let len = hdr.cmsg_len - hdr_len;
+            for i in 0..len / mem::size_of::<RawFd>() {
+                // Safe because the kernel stored this many bytes in the buffer.
+                let fd = unsafe {
+                    ptr::read_unaligned(
+                        data.add(i * mem::size_of::<RawFd>()) as *const RawFd
+                    )
+                };
+                let _ = unsafe { libc::close(fd) };
+            }
+        }
+        cmsg = unsafe { CMSG_NXTHDR(mhdr, cmsg) };
+    }
+}
+
 unsafe fn read_mhdr<'a, 'i, S>(
     mhdr: msghdr,
     r: isize,
@@ -2068,6 +2118,13 @@ unsafe fn read_mhdr<'a, 'i, S>(
 ) -> RecvMsg<'a, 'i, S>
     where S: SockaddrLike
 {
+    // A truncated control buffer leaves the descriptors the kernel did manage
+    // to store unreachable, so close them instead of leaking them.
+    #[cfg(linux_android)]
+    if mhdr.msg_flags & MSG_CTRUNC == MSG_CTRUNC {
+        unsafe { close_truncated_cmsgs(&mhdr) };
+    }
+
     // The cast is not unnecessary on all platforms.
     #[allow(clippy::unnecessary_cast)]
     let cmsghdr = {
