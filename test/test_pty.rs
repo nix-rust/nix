@@ -63,7 +63,7 @@ fn test_ptsname_r_copy() {
 
 /// Test that `ptsname` returns different names for different devices
 #[test]
-#[cfg(linux_android)]
+#[cfg(any(linux_android, target_os = "hurd"))]
 fn test_ptsname_unique() {
     let _m = crate::PTSNAME_MTX.lock();
 
