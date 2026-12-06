@@ -107,3 +107,7 @@ path = "test/test_clearenv.rs"
 [[test]]
 name = "test-prctl"
 path = "test/sys/test_prctl.rs"
+
+[[test]]
+name = "test-cmsg-align"
+path = "test/sys/test_cmsg_align.rs"
