@@ -3272,7 +3272,8 @@ fn can_use_cmsg_space() {
     linux_android,
     target_os = "redox",
     target_os = "haiku",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    target_os = "hurd",
 )))]
 #[test]
 fn can_open_routing_socket() {
