@@ -1289,3 +1289,15 @@ fn test_tcp_cork() {
     setsockopt(&fd, sockopt::TcpCork, &false).unwrap();
     assert!(!getsockopt(&fd, sockopt::TcpCork).unwrap());
 }
+
+#[test]
+fn test_so_error() {
+    let fd = socket(
+        AddressFamily::Inet,
+        SockType::Stream,
+        SockFlag::empty(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(getsockopt(&fd, sockopt::SocketError).unwrap(), 0);
+}
