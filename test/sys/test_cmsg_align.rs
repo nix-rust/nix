@@ -129,9 +129,8 @@ fn test_sendmmsg_recvmmsg_with_unaligned_byte_allocator() {
     .unwrap();
     let (r, _w) = pipe().unwrap();
 
-    let odd_cap = cmsg_space!([RawFd; 1]).len() + 1;
     let mut send_headers =
-        MultiHeaders::<()>::preallocate(2, Some(vec![0u8; odd_cap]));
+        MultiHeaders::<()>::preallocate(2, Some(cmsg_space!([RawFd; 1])));
     let fds = [r.as_raw_fd()];
     let iovs = [[IoSlice::new(b"x")], [IoSlice::new(b"y")]];
     let cmsgs = [ControlMessage::ScmRights(&fds)];
@@ -150,6 +149,7 @@ fn test_sendmmsg_recvmmsg_with_unaligned_byte_allocator() {
     let mut rbuf1 = [0u8; 4];
     let mut riovs =
         [[IoSliceMut::new(&mut rbuf0)], [IoSliceMut::new(&mut rbuf1)]];
+    let odd_cap = cmsg_space!([RawFd; 1]).len() + 1;
     let mut recv_headers =
         MultiHeaders::<()>::preallocate(2, Some(vec![0u8; odd_cap]));
     let received: Vec<_> = recvmmsg(

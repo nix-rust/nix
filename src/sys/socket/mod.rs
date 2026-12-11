@@ -2663,6 +2663,23 @@ mod tests {
         );
     }
 
+    #[cfg(any(linux_android, target_os = "freebsd", target_os = "netbsd"))]
+    #[test]
+    fn test_multiheaders_preallocate_alignment() {
+        let odd_cap = cmsg_space::<RawFd>() + 1;
+        let headers = MultiHeaders::<()>::preallocate(3, Some(vec![0u8; odd_cap]));
+        for item in &headers.items {
+            assert_eq!(
+                item.msg_hdr.msg_control as usize % mem::align_of::<cmsghdr>(),
+                0
+            );
+            #[allow(clippy::unnecessary_cast)]
+            {
+                assert_eq!(item.msg_hdr.msg_controllen as usize, odd_cap);
+            }
+        }
+    }
+
     #[test]
     fn test_read_mhdr_unaligned_all_offsets() {
         let fds1 = [3 as RawFd];

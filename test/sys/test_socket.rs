@@ -3352,7 +3352,11 @@ fn test_recvmsg_unaligned_cmsg_buffer() {
     close(received_r).unwrap();
 }
 
-#[cfg(any(linux_android, apple_targets, target_os = "netbsd"))]
+// Skip on 32-bit musl due to #2698 (SO_TIMESTAMP emits two cmsgs).
+#[cfg(all(
+    any(linux_android, apple_targets, target_os = "netbsd"),
+    not(all(target_env = "musl", target_pointer_width = "32"))
+))]
 #[test]
 fn test_recvmsg_unaligned_multiple_cmsgs() {
     use nix::sys::socket::sockopt::{Ipv4PacketInfo, ReceiveTimestamp};
@@ -3441,10 +3445,11 @@ fn test_sendmmsg_unaligned_cmsg_capacity() {
     .unwrap();
     let (r, _w) = pipe().unwrap();
 
-    // Non-multiple of align_of::<cmsghdr>() on both 32-bit and 64-bit targets.
-    let odd_cap = cmsg_space!([RawFd; 1]).len() + 1;
+    // Use the exact cmsg space for sendmmsg (FreeBSD and 32-bit compat Linux
+    // reject trailing bytes past the last cmsg with EINVAL), and an odd
+    // capacity for recvmmsg to verify per-slot alignment in MultiHeaders.
     let mut send_headers =
-        MultiHeaders::<()>::preallocate(2, Some(vec![0u8; odd_cap]));
+        MultiHeaders::<()>::preallocate(2, Some(cmsg_space!([RawFd; 1])));
     let fds = [r.as_raw_fd()];
     let iovs = [[IoSlice::new(b"x")], [IoSlice::new(b"y")]];
     let cmsgs = [ControlMessage::ScmRights(&fds)];
@@ -3463,6 +3468,8 @@ fn test_sendmmsg_unaligned_cmsg_capacity() {
     let mut rbuf1 = [0u8; 4];
     let mut riovs =
         [[IoSliceMut::new(&mut rbuf0)], [IoSliceMut::new(&mut rbuf1)]];
+    // Non-multiple of align_of::<cmsghdr>() on both 32-bit and 64-bit targets.
+    let odd_cap = cmsg_space!([RawFd; 1]).len() + 1;
     let mut recv_headers =
         MultiHeaders::<()>::preallocate(2, Some(vec![0u8; odd_cap]));
     let received: Vec<_> = recvmmsg(
