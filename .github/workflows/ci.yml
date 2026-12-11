@@ -595,3 +595,19 @@ jobs:
 
       - name: Check format
         run: cargo fmt --all -- --check **/*.rs
+
+  # Builds the docs just like docs.rs does
+  cross-docs:
+    name: Cross docs
+    runs-on: ubuntu-latest
+    container:
+      image: rustlang/rust:nightly
+    env:
+      RUSTFLAGS: --cfg docsrs
+      RUSTDOCFLAGS: --cfg docsrs
+    steps:
+      - uses: actions/checkout@v6
+      - name: Cross compile docs as docs.rs does
+        run: |
+          rustup component add rust-src
+          cargo doc -Zbuild-std --no-deps --all-features --target x86_64-unknown-linux-gnu --target aarch64-linux-android --target x86_64-apple-darwin --target aarch64-apple-ios --target x86_64-unknown-freebsd --target x86_64-unknown-openbsd --target x86_64-unknown-netbsd --target x86_64-unknown-dragonfly --target x86_64-unknown-fuchsia --target x86_64-unknown-redox --target x86_64-unknown-illumos

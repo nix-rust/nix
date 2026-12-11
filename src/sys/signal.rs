@@ -2,7 +2,6 @@
 
 use crate::errno::Errno;
 use crate::{Error, Result};
-use cfg_if::cfg_if;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::mem;
@@ -425,13 +424,10 @@ pub const SIGPOLL : Signal = SIGIO;
 /// Alias for [`SIGSYS`]
 pub const SIGUNUSED : Signal = SIGSYS;
 
-cfg_if! {
-    if #[cfg(target_env = "uclibc")] {
-        type SaFlags_t = libc::c_ulong;
-    } else {
-        type SaFlags_t = libc::c_int;
-    }
-}
+#[cfg(target_env = "uclibc")]
+type SaFlags_t = libc::c_ulong;
+#[cfg(not(target_env = "uclibc"))]
+type SaFlags_t = libc::c_int;
 }
 
 #[cfg(feature = "signal")]

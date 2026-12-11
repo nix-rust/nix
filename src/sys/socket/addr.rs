@@ -1252,6 +1252,7 @@ impl SockaddrLike for SockaddrStorage {
 
 macro_rules! accessors {
     (
+        $(#[$meta:meta])?
         $fname:ident,
         $fname_mut:ident,
         $sockty:ty,
@@ -1259,6 +1260,7 @@ macro_rules! accessors {
         $libc_ty:ty,
         $field:ident) => {
         /// Safely and falliably downcast to an immutable reference
+        $(#[$meta])?
         pub fn $fname(&self) -> Option<&$sockty> {
             if self.family() == Some($family)
                 && self.len() >= mem::size_of::<$libc_ty>() as libc::socklen_t
@@ -1271,6 +1273,7 @@ macro_rules! accessors {
         }
 
         /// Safely and falliably downcast to a mutable reference
+        $(#[$meta])?
         pub fn $fname_mut(&mut self) -> Option<&mut $sockty> {
             if self.family() == Some($family)
                 && self.len() >= mem::size_of::<$libc_ty>() as libc::socklen_t
@@ -1376,9 +1379,11 @@ impl SockaddrStorage {
     AddressFamily::Netlink, libc::sockaddr_nl, nl}
 
     #[cfg(all(feature = "ioctl", target_os = "macos"))]
-    #[cfg_attr(docsrs, doc(cfg(feature = "ioctl")))]
-    accessors! {as_sys_control_addr, as_sys_control_addr_mut, SysControlAddr,
-    AddressFamily::System, libc::sockaddr_ctl, sctl}
+    accessors! {
+        #[cfg_attr(docsrs, doc(cfg(feature = "ioctl")))]
+        as_sys_control_addr, as_sys_control_addr_mut, SysControlAddr,
+        AddressFamily::System, libc::sockaddr_ctl, sctl
+    }
 
     #[cfg(any(linux_android, apple_targets))]
     accessors! {as_vsock_addr, as_vsock_addr_mut, VsockAddr,
