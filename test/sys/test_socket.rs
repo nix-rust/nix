@@ -3282,3 +3282,214 @@ fn can_open_routing_socket() {
         socket(AddressFamily::Route, SockType::Raw, SockFlag::empty(), None)
             .expect("Failed to open routing socket");
 }
+
+#[cfg(not(target_os = "redox"))]
+#[cfg_attr(target_os = "cygwin", ignore)]
+#[test]
+fn test_recvmsg_unaligned_cmsg_buffer() {
+    use nix::sys::socket::{
+        cmsghdr, recvmsg, sendmsg, socketpair, AddressFamily, ControlMessage,
+        ControlMessageOwned, MsgFlags, SockFlag, SockType,
+    };
+    use nix::unistd::{close, pipe, read, write};
+    use std::io::{IoSlice, IoSliceMut};
+
+    let (fd1, fd2) = socketpair(
+        AddressFamily::Unix,
+        SockType::Stream,
+        None,
+        SockFlag::empty(),
+    )
+    .unwrap();
+    let (r, w) = pipe().unwrap();
+
+    let iov = [IoSlice::new(b"hello")];
+    let fds = [r.as_raw_fd()];
+    let cmsg = ControlMessage::ScmRights(&fds);
+    assert_eq!(
+        sendmsg::<()>(fd1.as_raw_fd(), &iov, &[cmsg], MsgFlags::empty(), None)
+            .unwrap(),
+        5
+    );
+
+    let mut buf = [0u8; 5];
+    let mut iov = [IoSliceMut::new(&mut buf[..])];
+    let space = cmsg_space!([RawFd; 1]).len();
+    let align = std::mem::align_of::<cmsghdr>();
+    let mut backing = vec![0u8; space + align];
+    // Start the control buffer at a guaranteed unaligned offset when align > 1.
+    let offset = usize::from(align > 1);
+    let msg = recvmsg::<()>(
+        fd2.as_raw_fd(),
+        &mut iov,
+        Some(&mut backing[offset..offset + space]),
+        MsgFlags::empty(),
+    )
+    .unwrap();
+
+    let mut received_r = None;
+    for cmsg in msg.cmsgs().unwrap() {
+        if let ControlMessageOwned::ScmRights(fds) = cmsg {
+            assert_eq!(received_r, None);
+            assert_eq!(fds.len(), 1);
+            received_r = Some(fds[0]);
+        } else {
+            panic!("unexpected cmsg: {cmsg:?}");
+        }
+    }
+    assert_eq!(msg.bytes, 5);
+    assert!(!msg
+        .flags
+        .intersects(MsgFlags::MSG_TRUNC | MsgFlags::MSG_CTRUNC));
+
+    let received_r = received_r.expect("Did not receive passed fd");
+    write(&w, b"world").unwrap();
+    let mut out = [0u8; 5];
+    // SAFETY: `received_r` is a valid open fd returned by `recvmsg` and closed below.
+    let borrowed = unsafe { std::os::fd::BorrowedFd::borrow_raw(received_r) };
+    read(borrowed, &mut out).unwrap();
+    assert_eq!(&out[..], b"world");
+    close(received_r).unwrap();
+}
+
+// Skip on 32-bit musl due to #2698 (SO_TIMESTAMP emits two cmsgs).
+#[cfg(all(
+    any(linux_android, apple_targets, target_os = "netbsd"),
+    not(all(target_env = "musl", target_pointer_width = "32"))
+))]
+#[test]
+fn test_recvmsg_unaligned_multiple_cmsgs() {
+    use nix::sys::socket::sockopt::{Ipv4PacketInfo, ReceiveTimestamp};
+    use nix::sys::socket::{
+        bind, cmsghdr, getsockname, recvmsg, sendmsg, setsockopt, socket,
+        ControlMessageOwned, MsgFlags, SockFlag, SockType, SockaddrIn,
+    };
+    use nix::sys::time::TimeVal;
+    use std::io::{IoSlice, IoSliceMut};
+
+    let lo = match loopback_address(AddressFamily::Inet) {
+        Some(ifaddr) => {
+            ifaddr.address.expect("Expect IPv4 address on interface")
+        }
+        None => return,
+    };
+    let receive = socket(
+        AddressFamily::Inet,
+        SockType::Datagram,
+        SockFlag::empty(),
+        None,
+    )
+    .unwrap();
+    bind(receive.as_raw_fd(), &lo).unwrap();
+    let sa: SockaddrIn = getsockname(receive.as_raw_fd()).unwrap();
+    setsockopt(&receive, Ipv4PacketInfo, &true).unwrap();
+    setsockopt(&receive, ReceiveTimestamp, &true).unwrap();
+
+    let send = socket(
+        AddressFamily::Inet,
+        SockType::Datagram,
+        SockFlag::empty(),
+        None,
+    )
+    .unwrap();
+    let payload = [1u8, 2, 3, 4];
+    let iov = [IoSlice::new(&payload)];
+    sendmsg(send.as_raw_fd(), &iov, &[], MsgFlags::empty(), Some(&sa)).unwrap();
+
+    let mut rbuf = [0u8; 4];
+    let mut riov = [IoSliceMut::new(&mut rbuf)];
+    let space = cmsg_space!(libc::in_pktinfo, TimeVal).len();
+    let align = std::mem::align_of::<cmsghdr>();
+    let mut backing = vec![0u8; space + align];
+    let offset = usize::from(align > 1);
+    let msg = recvmsg::<()>(
+        receive.as_raw_fd(),
+        &mut riov,
+        Some(&mut backing[offset..offset + space]),
+        MsgFlags::empty(),
+    )
+    .unwrap();
+
+    let mut saw_pktinfo = false;
+    let mut saw_timestamp = false;
+    for cmsg in msg.cmsgs().unwrap() {
+        match cmsg {
+            ControlMessageOwned::Ipv4PacketInfo(_) => saw_pktinfo = true,
+            ControlMessageOwned::ScmTimestamp(_) => saw_timestamp = true,
+            other => panic!("unexpected cmsg: {other:?}"),
+        }
+    }
+    assert!(saw_pktinfo, "expected Ipv4PacketInfo cmsg");
+    assert!(saw_timestamp, "expected ScmTimestamp cmsg");
+}
+
+#[cfg(any(linux_android, target_os = "freebsd", target_os = "netbsd"))]
+#[test]
+fn test_sendmmsg_unaligned_cmsg_capacity() {
+    use nix::sys::socket::{
+        recvmmsg, sendmmsg, socketpair, AddressFamily, ControlMessage,
+        ControlMessageOwned, MsgFlags, MultiHeaders, SockFlag, SockType,
+    };
+    use nix::unistd::{close, pipe};
+    use std::io::{IoSlice, IoSliceMut};
+
+    // Ensure zero-capacity Some(Vec::new()) does not panic.
+    let _empty = MultiHeaders::<()>::preallocate(2, Some(Vec::new()));
+
+    let (a, b) = socketpair(
+        AddressFamily::Unix,
+        SockType::Datagram,
+        None,
+        SockFlag::empty(),
+    )
+    .unwrap();
+    let (r, _w) = pipe().unwrap();
+
+    // Use the exact cmsg space for sendmmsg (FreeBSD and 32-bit compat Linux
+    // reject trailing bytes past the last cmsg with EINVAL), and an odd
+    // capacity for recvmmsg to verify per-slot alignment in MultiHeaders.
+    let mut send_headers =
+        MultiHeaders::<()>::preallocate(2, Some(cmsg_space!([RawFd; 1])));
+    let fds = [r.as_raw_fd()];
+    let iovs = [[IoSlice::new(b"x")], [IoSlice::new(b"y")]];
+    let cmsgs = [ControlMessage::ScmRights(&fds)];
+    let sent = sendmmsg(
+        a.as_raw_fd(),
+        &mut send_headers,
+        &iovs,
+        [None, None],
+        cmsgs,
+        MsgFlags::empty(),
+    )
+    .unwrap();
+    assert_eq!(sent.count(), 2);
+
+    let mut rbuf0 = [0u8; 4];
+    let mut rbuf1 = [0u8; 4];
+    let mut riovs =
+        [[IoSliceMut::new(&mut rbuf0)], [IoSliceMut::new(&mut rbuf1)]];
+    // Non-multiple of align_of::<cmsghdr>() on both 32-bit and 64-bit targets.
+    let odd_cap = cmsg_space!([RawFd; 1]).len() + 1;
+    let mut recv_headers =
+        MultiHeaders::<()>::preallocate(2, Some(vec![0u8; odd_cap]));
+    let received: Vec<_> = recvmmsg(
+        b.as_raw_fd(),
+        &mut recv_headers,
+        &mut riovs,
+        MsgFlags::empty(),
+        None,
+    )
+    .unwrap()
+    .collect();
+    assert_eq!(received.len(), 2);
+    for msg in received {
+        let mut got_fd = None;
+        for cmsg in msg.cmsgs().unwrap() {
+            if let ControlMessageOwned::ScmRights(recvd_fds) = cmsg {
+                assert_eq!(recvd_fds.len(), 1);
+                got_fd = Some(recvd_fds[0]);
+            }
+        }
+        close(got_fd.expect("expected ScmRights fd")).unwrap();
+    }
+}

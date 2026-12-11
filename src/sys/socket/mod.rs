@@ -684,6 +684,52 @@ pub const fn cmsg_space<T>() -> usize {
     unsafe { libc::CMSG_SPACE(mem::size_of::<T>() as libc::c_uint) as usize }
 }
 
+/// Returns the minimum number of `cmsghdr`-aligned chunks needed to hold
+/// `bytes` bytes.
+#[inline]
+const fn cmsg_chunks_for(bytes: usize) -> usize {
+    let chunk = mem::size_of::<cmsghdr>();
+    (bytes / chunk) + ((bytes % chunk != 0) as usize)
+}
+
+/// Advance to the next control message header in `mhdr`'s control buffer
+/// without requiring `cur` to be aligned to `cmsghdr`.
+unsafe fn cmsg_nxthdr(
+    mhdr: &msghdr,
+    cur: *const u8,
+    hdr: &cmsghdr,
+) -> Option<ptr::NonNull<u8>> {
+    // The casts below are not unnecessary on all platforms.
+    #[allow(clippy::unnecessary_cast)]
+    let cur_len = hdr.cmsg_len as usize;
+    if cur_len < mem::size_of::<cmsghdr>() {
+        return None;
+    }
+
+    // SAFETY: CMSG_LEN and CMSG_SPACE are pure arithmetic functions.
+    #[allow(clippy::unnecessary_cast)]
+    let hdr_len = unsafe { CMSG_LEN(0) } as usize;
+    let payload_len = cur_len.saturating_sub(hdr_len);
+    let payload_len = libc::c_uint::try_from(payload_len).ok()?;
+    #[allow(clippy::unnecessary_cast)]
+    let step = unsafe { CMSG_SPACE(payload_len) } as usize;
+
+    let control_start = mhdr.msg_control as usize;
+    #[allow(clippy::unnecessary_cast)]
+    let control_len = mhdr.msg_controllen as usize;
+    let cur_offset = (cur as usize).checked_sub(control_start)?;
+    let next_offset = cur_offset.checked_add(step)?;
+    let next_end = next_offset.checked_add(hdr_len)?;
+
+    if next_end > control_len {
+        return None;
+    }
+
+    // SAFETY: `next_offset < next_end <= control_len`, so `cur.add(step)`
+    // remains within the control buffer allocation.
+    ptr::NonNull::new(unsafe { cur.add(step) }.cast_mut())
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Contains outcome of sending or receiving a message
 ///
@@ -691,10 +737,11 @@ pub const fn cmsg_space<T>() -> usize {
 /// [`iovs`][RecvMsg::iovs`] to access underlying io slices.
 pub struct RecvMsg<'a, 's, S> {
     pub bytes: usize,
-    cmsghdr: Option<&'a cmsghdr>,
+    cmsghdr: Option<ptr::NonNull<u8>>,
     pub address: Option<S>,
     pub flags: MsgFlags,
-    iobufs: std::marker::PhantomData<& 's()>,
+    iobufs: std::marker::PhantomData<&'s ()>,
+    cmsgbuf: std::marker::PhantomData<&'a [u8]>,
     mhdr: msghdr,
 }
 
@@ -717,8 +764,9 @@ impl<S> RecvMsg<'_, '_, S> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CmsgIterator<'a> {
-    /// Control message buffer to decode from. Must adhere to cmsg alignment.
-    cmsghdr: Option<&'a cmsghdr>,
+    /// Pointer to the next control message header in `mhdr`'s control buffer.
+    /// Callers may supply byte-aligned buffers, so headers are read unaligned.
+    cmsghdr: Option<ptr::NonNull<u8>>,
     mhdr: &'a msghdr
 }
 
@@ -726,21 +774,14 @@ impl Iterator for CmsgIterator<'_> {
     type Item = ControlMessageOwned;
 
     fn next(&mut self) -> Option<ControlMessageOwned> {
-        match self.cmsghdr {
-            None => None,   // No more messages
-            Some(hdr) => {
-                // Get the data.
-                // Safe if cmsghdr points to valid data returned by recvmsg(2)
-                let cm = unsafe { Some(ControlMessageOwned::decode_from(hdr))};
-                // Advance the internal pointer.  Safe if mhdr and cmsghdr point
-                // to valid data returned by recvmsg(2)
-                self.cmsghdr = unsafe {
-                    let p = CMSG_NXTHDR(self.mhdr as *const _, hdr as *const _);
-                    p.as_ref()
-                };
-                cm
-            }
-        }
+        let hdr_ptr = self.cmsghdr?;
+        // SAFETY: `hdr_ptr` points to a valid control message header returned
+        // by recvmsg(2) or recvmmsg(2). Read unaligned since the control buffer
+        // may be byte-aligned.
+        let hdr = unsafe { ptr::read_unaligned(hdr_ptr.as_ptr().cast::<cmsghdr>()) };
+        let cm = unsafe { ControlMessageOwned::decode_from(hdr_ptr.as_ptr(), hdr) };
+        self.cmsghdr = unsafe { cmsg_nxthdr(self.mhdr, hdr_ptr.as_ptr(), &hdr) };
+        Some(cm)
     }
 }
 
@@ -1012,14 +1053,15 @@ impl ControlMessageOwned {
     // Clippy complains about the pointer alignment of `p`, not understanding
     // that it's being fed to a function that can handle that.
     #[allow(clippy::cast_ptr_alignment)]
-    unsafe fn decode_from(header: &cmsghdr) -> ControlMessageOwned
+    unsafe fn decode_from(header: *const u8, hdr: cmsghdr) -> ControlMessageOwned
     {
-        let p = unsafe { CMSG_DATA(header) };
-        // The cast is not unnecessary on all platforms.
+        // The casts below are not unnecessary on all platforms.
         #[allow(clippy::unnecessary_cast)]
-        let len = header as *const _ as usize + header.cmsg_len as usize
-            - p as usize;
-        match (header.cmsg_level, header.cmsg_type) {
+        let data_offset = unsafe { CMSG_LEN(0) } as usize;
+        let p = unsafe { header.add(data_offset) }.cast_mut();
+        #[allow(clippy::unnecessary_cast)]
+        let len = (hdr.cmsg_len as usize).saturating_sub(data_offset);
+        match (hdr.cmsg_level, hdr.cmsg_type) {
             (libc::SOL_SOCKET, libc::SCM_RIGHTS) => {
                 let n = len / mem::size_of::<RawFd>();
                 let mut fds = Vec::with_capacity(n);
@@ -1184,7 +1226,7 @@ impl ControlMessageOwned {
             (_, _) => {
                 let sl = unsafe { std::slice::from_raw_parts(p, len) };
                 let ucmsg = UnknownCmsg {
-                    cmsg_header: *header,
+                    cmsg_header: hdr,
                     data_bytes: Vec::<u8>::from(sl),
                 };
                 ControlMessageOwned::Unknown(ucmsg)
@@ -1752,10 +1794,12 @@ pub fn sendmsg<S>(fd: RawFd, iov: &[IoSlice<'_>], cmsgs: &[ControlMessage],
     let capacity = cmsgs.iter().map(|c| c.space()).sum();
 
     // First size the buffer needed to hold the cmsgs.  It must be zeroed,
-    // because subsequent code will not clear the padding bytes.
-    let mut cmsg_buffer = vec![0u8; capacity];
+    // because subsequent code will not clear the padding bytes, and aligned to
+    // `cmsghdr` because `pack_mhdr_to_send` writes `cmsghdr` fields into it.
+    let mut cmsg_buffer =
+        vec![mem::MaybeUninit::<cmsghdr>::zeroed(); cmsg_chunks_for(capacity)];
 
-    let mhdr = pack_mhdr_to_send(&mut cmsg_buffer[..], iov, cmsgs, addr);
+    let mhdr = pack_mhdr_to_send(&mut cmsg_buffer[..], capacity, iov, cmsgs, addr);
 
     let ret = unsafe { libc::sendmsg(fd, &mhdr, flags.bits()) };
 
@@ -1857,7 +1901,7 @@ pub struct MultiHeaders<S> {
     addresses: Box<[mem::MaybeUninit<S>]>,
     // while we are not using it directly - this is used to store control messages
     // and we retain pointers to them inside items array
-    _cmsg_buffers: Option<Box<[u8]>>,
+    _cmsg_buffers: Option<Box<[mem::MaybeUninit<cmsghdr>]>>,
     msg_controllen: usize,
 }
 
@@ -1875,18 +1919,33 @@ impl<S> MultiHeaders<S> {
         let mut addresses = vec![std::mem::MaybeUninit::<S>::uninit(); num_slices].into_boxed_slice();
 
         let msg_controllen = cmsg_buffer.as_ref().map_or(0, |v| v.capacity());
+        let chunks_per_msg = cmsg_chunks_for(msg_controllen);
 
-        // we'll need a cmsg_buffer for each slice, we preallocate a vector and split
-        // it into "slices" parts
-        let mut cmsg_buffers =
-            cmsg_buffer.map(|v| vec![0u8; v.capacity() * num_slices].into_boxed_slice());
+        // we'll need a cmsghdr-aligned cmsg_buffer for each slice, so we
+        // preallocate an aligned slice and split it into chunk-aligned slots
+        let mut cmsg_buffers = if msg_controllen > 0 && num_slices > 0 {
+            Some(
+                vec![
+                    mem::MaybeUninit::<cmsghdr>::zeroed();
+                    chunks_per_msg
+                        .checked_mul(num_slices)
+                        .expect("cmsg buffer size overflow")
+                ]
+                .into_boxed_slice(),
+            )
+        } else {
+            None
+        };
 
         let items = addresses
             .iter_mut()
             .enumerate()
             .map(|(ix, address)| {
                 let (ptr, cap) = match &mut cmsg_buffers {
-                    Some(v) => (&mut v[ix * msg_controllen] as *mut u8, msg_controllen),
+                    Some(v) => (
+                        v[ix * chunks_per_msg..].as_mut_ptr().cast::<u8>(),
+                        msg_controllen,
+                    ),
                     None => (std::ptr::null_mut(), 0),
                 };
                 let msg_hdr = unsafe { pack_mhdr_to_receive(std::ptr::null_mut(), 0, ptr, cap, address.as_mut_ptr()) };
@@ -2070,18 +2129,13 @@ unsafe fn read_mhdr<'a, 'i, S>(
 {
     // The cast is not unnecessary on all platforms.
     #[allow(clippy::unnecessary_cast)]
-    let cmsghdr = {
-        let ptr = if mhdr.msg_controllen > 0 {
-            debug_assert!(!mhdr.msg_control.is_null());
-            debug_assert!(msg_controllen >= mhdr.msg_controllen as usize);
-            unsafe { CMSG_FIRSTHDR(&mhdr as *const msghdr) }
-        } else {
-            ptr::null()
-        };
-
-        unsafe {
-            ptr.as_ref()
-        }
+    let cmsghdr = if mhdr.msg_controllen > 0 {
+        debug_assert!(!mhdr.msg_control.is_null());
+        debug_assert!(msg_controllen >= mhdr.msg_controllen as usize);
+        let ptr = unsafe { CMSG_FIRSTHDR(&mhdr as *const msghdr) };
+        ptr::NonNull::new(ptr.cast::<u8>())
+    } else {
+        None
     };
 
     // Ignore errors if this socket address has statically-known length
@@ -2096,6 +2150,7 @@ unsafe fn read_mhdr<'a, 'i, S>(
         flags: MsgFlags::from_bits_truncate(mhdr.msg_flags),
         mhdr,
         iobufs: std::marker::PhantomData,
+        cmsgbuf: std::marker::PhantomData,
     }
 }
 
@@ -2140,7 +2195,8 @@ unsafe fn pack_mhdr_to_receive<S>(
 }
 
 fn pack_mhdr_to_send<'a, I, C, S>(
-    cmsg_buffer: &mut [u8],
+    cmsg_buffer: &mut [mem::MaybeUninit<cmsghdr>],
+    capacity: usize,
     iov: I,
     cmsgs: C,
     addr: Option<&S>
@@ -2150,7 +2206,7 @@ fn pack_mhdr_to_send<'a, I, C, S>(
         C: AsRef<[ControlMessage<'a>]>,
         S: SockaddrLike + 'a
 {
-    let capacity = cmsg_buffer.len();
+    debug_assert!(mem::size_of_val(cmsg_buffer) >= capacity);
 
     // The message header must be initialized before the individual cmsgs.
     let cmsg_ptr = if capacity > 0 {
@@ -2584,5 +2640,93 @@ pub fn shutdown(df: RawFd, how: Shutdown) -> Result<()> {
         };
 
         Errno::result(shutdown(df, how)).map(drop)
+    }
+}
+
+#[cfg(all(test, feature = "uio", not(target_os = "redox")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cmsg_chunks_for() {
+        let sz = mem::size_of::<cmsghdr>();
+        assert_eq!(cmsg_chunks_for(0), 0);
+        assert_eq!(cmsg_chunks_for(1), 1);
+        assert_eq!(cmsg_chunks_for(sz - 1), 1);
+        assert_eq!(cmsg_chunks_for(sz), 1);
+        assert_eq!(cmsg_chunks_for(sz + 1), 2);
+        assert_eq!(cmsg_chunks_for(sz * 2), 2);
+        assert_eq!(cmsg_chunks_for(sz * 2 + 1), 3);
+        assert_eq!(
+            cmsg_chunks_for(usize::MAX),
+            (usize::MAX / sz) + usize::from(usize::MAX % sz != 0)
+        );
+    }
+
+    #[cfg(any(linux_android, target_os = "freebsd", target_os = "netbsd"))]
+    #[test]
+    fn test_multiheaders_preallocate_alignment() {
+        let odd_cap = cmsg_space::<RawFd>() + 1;
+        let headers = MultiHeaders::<()>::preallocate(3, Some(vec![0u8; odd_cap]));
+        for item in &headers.items {
+            assert_eq!(
+                item.msg_hdr.msg_control as usize % mem::align_of::<cmsghdr>(),
+                0
+            );
+            #[allow(clippy::unnecessary_cast)]
+            {
+                assert_eq!(item.msg_hdr.msg_controllen as usize, odd_cap);
+            }
+        }
+    }
+
+    #[test]
+    fn test_read_mhdr_unaligned_all_offsets() {
+        let fds1 = [3 as RawFd];
+        let fds2 = [4 as RawFd, 5 as RawFd];
+        let cmsgs = [
+            ControlMessage::ScmRights(&fds1),
+            ControlMessage::ScmRights(&fds2),
+        ];
+        let capacity: usize = cmsgs.iter().map(|c| c.space()).sum();
+        let mut aligned =
+            vec![mem::MaybeUninit::<cmsghdr>::zeroed(); cmsg_chunks_for(capacity)];
+        let iov = [IoSlice::new(b"hi")];
+        let send_mhdr =
+            pack_mhdr_to_send::<_, _, ()>(&mut aligned[..], capacity, &iov, &cmsgs, None);
+        assert_eq!(
+            send_mhdr.msg_control as usize % mem::align_of::<cmsghdr>(),
+            0
+        );
+
+        let encoded = unsafe {
+            std::slice::from_raw_parts(aligned.as_ptr().cast::<u8>(), capacity)
+        };
+
+        let align = mem::align_of::<cmsghdr>();
+        for offset in 0..align {
+            let mut raw = vec![0u8; capacity + align];
+            raw[offset..offset + capacity].copy_from_slice(encoded);
+
+            let mut addr = ();
+            let mhdr = unsafe {
+                pack_mhdr_to_receive(
+                    ptr::null_mut(),
+                    0,
+                    raw[offset..].as_mut_ptr(),
+                    capacity,
+                    &mut addr as *mut (),
+                )
+            };
+            let recv = unsafe { read_mhdr(mhdr, 0, capacity, ()) };
+            let decoded: Vec<_> = recv.cmsgs().unwrap().collect();
+            assert_eq!(
+                decoded,
+                vec![
+                    ControlMessageOwned::ScmRights(vec![3]),
+                    ControlMessageOwned::ScmRights(vec![4, 5]),
+                ]
+            );
+        }
     }
 }
