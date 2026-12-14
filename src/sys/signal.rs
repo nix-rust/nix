@@ -191,7 +191,8 @@ impl FromStr for Signal {
                 target_os = "aix",
                 target_os = "haiku",
                 target_os = "solaris",
-                target_os = "cygwin"
+                target_os = "cygwin",
+                anyqnx,
             )))]
             "SIGINFO" => Signal::SIGINFO,
             _ => return Err(Errno::EINVAL),
@@ -277,7 +278,8 @@ impl Signal {
                 target_os = "aix",
                 target_os = "haiku",
                 target_os = "solaris",
-                target_os = "cygwin"
+                target_os = "cygwin",
+                anyqnx,
             )))]
             Signal::SIGINFO => "SIGINFO",
         }
@@ -361,7 +363,7 @@ const SIGNALS: [Signal; 30] = [
     SIGURG, SIGPOLL, SIGIO, SIGSTOP, SIGTSTP, SIGCONT, SIGTTIN, SIGTTOU,
     SIGVTALRM, SIGPROF, SIGXCPU, SIGXFSZ, SIGTRAP,
 ];
-#[cfg(any(target_os = "solaris", target_os = "cygwin"))]
+#[cfg(any(target_os = "solaris", target_os = "cygwin", anyqnx))]
 #[cfg(feature = "signal")]
 const SIGNALS: [Signal; 30] = [
     SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGKILL,
@@ -377,7 +379,8 @@ const SIGNALS: [Signal; 30] = [
     target_os = "redox",
     target_os = "haiku",
     target_os = "solaris",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    anyqnx,
 )))]
 #[cfg(feature = "signal")]
 const SIGNALS: [Signal; 31] = [
@@ -456,6 +459,7 @@ libc_bitflags! {
         /// The handler is reset back to the default at the moment the signal is
         /// delivered.
         SA_RESETHAND;
+        #[cfg(not(any(target_os = "qnx", target_os = "nto")))]
         /// Requests that certain system calls restart if interrupted by this
         /// signal.  See the man page for complete details.
         SA_RESTART;
