@@ -455,6 +455,7 @@ libc_bitflags! {
         SA_NODEFER;
         /// The system will deliver the signal to the process on a signal stack,
         /// specified by each thread with sigaltstack(2).
+        #[cfg(not(target_os = "nto"))]
         SA_ONSTACK;
         /// The handler is reset back to the default at the moment the signal is
         /// delivered.
