@@ -1971,7 +1971,8 @@ pub fn setgroups(groups: &[Gid]) -> Result<()> {
         if #[cfg(any(bsd,
                      solarish,
                      target_os = "aix",
-                     target_os = "cygwin"))] {
+                     target_os = "cygwin",
+                     anyqnx))] {
             type setgroups_ngroups_t = c_int;
         } else {
             type setgroups_ngroups_t = size_t;
@@ -3536,6 +3537,7 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        anyqnx,
     )))]
     pub class: CString,
     /// Last password change
@@ -3548,6 +3550,7 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        anyqnx,
     )))]
     pub change: libc::time_t,
     /// Expiration time of account
@@ -3560,6 +3563,7 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        anyqnx,
     )))]
     pub expire: libc::time_t,
 }
@@ -3615,6 +3619,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    anyqnx,
                 )))]
                 class: CString::new(CStr::from_ptr(pw.pw_class).to_bytes())
                     .unwrap(),
@@ -3627,6 +3632,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    anyqnx,
                 )))]
                 change: pw.pw_change,
                 #[cfg(not(any(
@@ -3638,6 +3644,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    anyqnx,
                 )))]
                 expire: pw.pw_expire,
             }
@@ -3681,6 +3688,7 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                anyqnx,
             )))]
             pw_class: u.class.into_raw(),
             #[cfg(not(any(
@@ -3692,6 +3700,7 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                anyqnx,
             )))]
             pw_change: u.change,
             #[cfg(not(any(
@@ -3703,11 +3712,12 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                anyqnx,
             )))]
             pw_expire: u.expire,
-            #[cfg(solarish)]
+            #[cfg(any(solarish, anyqnx))]
             pw_age: CString::new("").unwrap().into_raw(),
-            #[cfg(any(solarish, target_os = "cygwin"))]
+            #[cfg(any(solarish, target_os = "cygwin", anyqnx))]
             pw_comment: CString::new("").unwrap().into_raw(),
             #[cfg(freebsdlike)]
             pw_fields: 0,
