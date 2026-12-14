@@ -307,6 +307,11 @@ where
     let readfds = readfds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
     let writefds = writefds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
     let errorfds = errorfds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
+    #[cfg(anyqnx)]
+    // it's necessary to cast to *mut _ for QNX because pselect expects a mutable pointer for the timeout,
+    // even if the timeout is not actually modified by pselect. QNX8 fixes this, but libc only has one definition.
+    let timeout = timeout.map(|ts| ts.as_ref() as *const libc::timespec).unwrap_or(null()) as *mut _;
+    #[cfg(not(anyqnx))]
     let timeout = timeout.map(|ts| ts.as_ref() as *const libc::timespec).unwrap_or(null());
     let sigmask = sigmask.map(|sm| sm.as_ref() as *const libc::sigset_t).unwrap_or(null());
 
