@@ -5,6 +5,7 @@
     target_os = "haiku",
     target_os = "fuchsia",
     target_os = "aix",
+    anyqnx,
 ))]
 #[cfg(feature = "net")]
 pub use self::datalink::LinkAddr;
@@ -449,6 +450,7 @@ impl UnixAddr {
                      solarish,
                      target_os = "redox",
                      target_os = "cygwin",
+                     anyqnx
                 ))]
             {
                 UnixAddr { sun, sun_len }
@@ -828,7 +830,8 @@ impl SockaddrIn {
                 bsd,
                 target_os = "aix",
                 target_os = "haiku",
-                target_os = "hurd"
+                target_os = "hurd",
+                anyqnx,
             ))]
             sin_len: Self::size() as u8,
             sin_family: AddressFamily::Inet as sa_family_t,
@@ -1927,7 +1930,7 @@ mod datalink {
     }
 }
 
-#[cfg(any(bsd, solarish, target_os = "haiku", target_os = "aix"))]
+#[cfg(any(bsd, solarish, target_os = "haiku", target_os = "aix", anyqnx))]
 mod datalink {
     feature! {
     #![feature = "net"]
