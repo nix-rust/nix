@@ -49,6 +49,10 @@ cfg_if! {
         unsafe fn errno_location() -> *mut c_int {
             unsafe { libc::_Errno() }
         }
+    } else if #[cfg(anyqnx)] {
+        unsafe fn errno_location() -> *mut c_int {
+            unsafe { libc::__get_errno_ptr() }
+        }
     }
 }
 
@@ -281,6 +285,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ECHRNG => "Channel number out of range",
 
@@ -291,6 +296,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EL2NSYNC => "Level 2 not synchronized",
 
@@ -301,6 +307,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EL3HLT => "Level 3 halted",
 
@@ -311,6 +318,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EL3RST => "Level 3 reset",
 
@@ -321,6 +329,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELNRNG => "Link number out of range",
 
@@ -331,6 +340,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EUNATCH => "Protocol driver not attached",
 
@@ -341,6 +351,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOCSI => "No CSI structure available",
 
@@ -351,6 +362,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EL2HLT => "Level 2 halted",
 
@@ -360,6 +372,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADE => "Invalid exchange",
 
@@ -369,6 +382,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADR => "Invalid request descriptor",
 
@@ -378,6 +392,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EXFULL => "Exchange full",
 
@@ -387,6 +402,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOANO => "No anode",
 
@@ -396,6 +412,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADRQC => "Invalid request code",
 
@@ -405,6 +422,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADSLT => "Invalid slot",
 
@@ -414,6 +432,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBFONT => "Bad font file format",
 
@@ -424,6 +443,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOSTR => "Device not a stream",
 
@@ -434,6 +454,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENODATA => "No data available",
 
@@ -444,6 +465,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ETIME => "Timer expired",
 
@@ -454,6 +476,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOSR => "Out of streams resources",
 
@@ -463,6 +486,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENONET => "Machine is not on the network",
 
@@ -472,6 +496,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOPKG => "Package not installed",
 
@@ -482,6 +507,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EREMOTE => "Object is remote",
 
@@ -491,6 +517,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "aix",
             target_os = "fuchsia",
             target_os = "emscripten",
+            anyqnx,
         ))]
         ENOLINK => "Link has been severed",
 
@@ -500,6 +527,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EADV => "Advertise error",
 
@@ -509,6 +537,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ESRMNT => "Srmount error",
 
@@ -518,6 +547,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ECOMM => "Communication error on send",
 
@@ -528,6 +558,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EPROTO => "Protocol error",
 
@@ -537,6 +568,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "aix",
             target_os = "fuchsia",
             target_os = "emscripten",
+            anyqnx,
         ))]
         EMULTIHOP => "Multihop attempted",
 
@@ -554,6 +586,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADMSG => "Not a data message",
 
@@ -568,6 +601,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EOVERFLOW => "Value too large for defined data type",
 
@@ -577,6 +611,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOTUNIQ => "Name not unique on network",
 
@@ -586,6 +621,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EBADFD => "File descriptor in bad state",
 
@@ -595,6 +631,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EREMCHG => "Remote address changed",
 
@@ -604,6 +641,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELIBACC => "Can not access a needed shared library",
 
@@ -613,6 +651,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELIBBAD => "Accessing a corrupted shared library",
 
@@ -622,6 +661,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELIBSCN => ".lib section in a.out corrupted",
 
@@ -631,6 +671,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELIBMAX => "Attempting to link in too many shared libraries",
 
@@ -641,6 +682,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ELIBEXEC => "Cannot exec a shared library directly",
 
@@ -652,6 +694,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "openbsd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EILSEQ => "Illegal byte sequence",
 
@@ -661,6 +704,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "aix",
             target_os = "fuchsia",
             target_os = "emscripten",
+            anyqnx,
         ))]
         ERESTART => "Interrupted system call should be restarted",
 
@@ -670,6 +714,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ESTRPIPE => "Streams pipe error",
 
@@ -679,6 +724,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EUSERS => "Too many users",
 
@@ -689,6 +735,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "redox",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EOPNOTSUPP => "Operation not supported on transport endpoint",
 
@@ -698,6 +745,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ESTALE => "Stale file handle",
 
@@ -741,6 +789,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EDQUOT => "Quota exceeded",
 
@@ -769,6 +818,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "haiku",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ECANCELED => "Operation canceled",
 
@@ -807,6 +857,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "hurd",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         EOWNERDEAD => "Owner died",
 
@@ -819,6 +870,7 @@ fn desc(errno: Errno) -> &'static str {
             target_os = "fuchsia",
             target_os = "emscripten",
             target_os = "cygwin",
+            anyqnx,
         ))]
         ENOTRECOVERABLE => "State not recoverable",
 
@@ -916,7 +968,8 @@ fn desc(errno: Errno) -> &'static str {
             solarish,
             target_os = "haiku",
             target_os = "hurd",
-            target_os = "cygwin"
+            target_os = "cygwin",
+            anyqnx,
         ))]
         ENOTSUP => "Operation not supported",
 
@@ -958,20 +1011,50 @@ fn desc(errno: Errno) -> &'static str {
         #[cfg(any(bsd, target_os = "aix", target_os = "redox"))]
         EREMOTE => "Too many levels of remote in path",
 
-        #[cfg(any(bsd, target_os = "hurd"))]
+        #[cfg(any(bsd, target_os = "hurd", anyqnx))]
         EBADRPC => "RPC struct is bad",
 
-        #[cfg(any(bsd, target_os = "hurd"))]
+        #[cfg(any(bsd, target_os = "hurd", anyqnx))]
         ERPCMISMATCH => "RPC version wrong",
 
-        #[cfg(any(bsd, target_os = "hurd"))]
+        #[cfg(any(bsd, target_os = "hurd", anyqnx))]
         EPROGUNAVAIL => "RPC prog. not avail",
 
-        #[cfg(any(bsd, target_os = "hurd"))]
+        #[cfg(any(bsd, target_os = "hurd", anyqnx))]
         EPROGMISMATCH => "Program version wrong",
 
-        #[cfg(any(bsd, target_os = "hurd"))]
+        #[cfg(any(bsd, target_os = "hurd", anyqnx))]
         EPROCUNAVAIL => "Bad procedure for program",
+
+        #[cfg(anyqnx)]
+        EFPOS => "File position error",
+
+        #[cfg(anyqnx)]
+        ENOREMOTE => "Must be done on local machine",
+
+        #[cfg(anyqnx)]
+        ENONDP => "Need an NDP (8087...) to run",
+
+        #[cfg(anyqnx)]
+        EBADFSYS => "Corrupted file system detected",
+
+        #[cfg(anyqnx)]
+        EMORE => "More to do; send message again",
+
+        #[cfg(anyqnx)]
+        ECTRLTERM => "Remap to controlling terminal",
+
+        #[cfg(anyqnx)]
+        ENOLIC => "No license",
+
+        #[cfg(anyqnx)]
+        ESRVRFAULT => "Server fault on msg pass",
+
+        #[cfg(anyqnx)]
+        EENDIAN => "Endian not supported",
+
+        #[cfg(anyqnx)]
+        ESECTYPEINVAL => "Security type invalid",
 
         #[cfg(any(bsd, target_os = "hurd", target_os = "cygwin"))]
         EFTYPE => "Inappropriate file type or format",
@@ -1061,7 +1144,7 @@ fn desc(errno: Errno) -> &'static str {
         #[cfg(target_os = "dragonfly")]
         EASYNC => "Async",
 
-        #[cfg(any(solarish, target_os = "cygwin"))]
+        #[cfg(any(solarish, target_os = "cygwin", anyqnx))]
         EDEADLOCK => "Resource deadlock would occur",
 
         #[cfg(solarish)]
@@ -3857,6 +3940,296 @@ mod consts {
             libc::ENOTRECOVERABLE => ENOTRECOVERABLE,
             libc::EOWNERDEAD => EOWNERDEAD,
             libc::ESTRPIPE => ESTRPIPE,
+            _ => UnknownErrno,
+        }
+    }
+}
+
+#[cfg(anyqnx)]
+mod consts {
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    #[repr(i32)]
+    #[non_exhaustive]
+    pub enum Errno {
+        UnknownErrno = 0,
+        EPERM = libc::EPERM,
+        ENOENT = libc::ENOENT,
+        ESRCH = libc::ESRCH,
+        EINTR = libc::EINTR,
+        EIO = libc::EIO,
+        ENXIO = libc::ENXIO,
+        E2BIG = libc::E2BIG,
+        ENOEXEC = libc::ENOEXEC,
+        EBADF = libc::EBADF,
+        ECHILD = libc::ECHILD,
+        EAGAIN = libc::EAGAIN,
+        ENOMEM = libc::ENOMEM,
+        EACCES = libc::EACCES,
+        EFAULT = libc::EFAULT,
+        ENOTBLK = libc::ENOTBLK,
+        EBUSY = libc::EBUSY,
+        EEXIST = libc::EEXIST,
+        EXDEV = libc::EXDEV,
+        ENODEV = libc::ENODEV,
+        ENOTDIR = libc::ENOTDIR,
+        EISDIR = libc::EISDIR,
+        EINVAL = libc::EINVAL,
+        ENFILE = libc::ENFILE,
+        EMFILE = libc::EMFILE,
+        ENOTTY = libc::ENOTTY,
+        ETXTBSY = libc::ETXTBSY,
+        EFBIG = libc::EFBIG,
+        ENOSPC = libc::ENOSPC,
+        ESPIPE = libc::ESPIPE,
+        EROFS = libc::EROFS,
+        EMLINK = libc::EMLINK,
+        EPIPE = libc::EPIPE,
+        EDOM = libc::EDOM,
+        ERANGE = libc::ERANGE,
+        ENOMSG = libc::ENOMSG,
+        EIDRM = libc::EIDRM,
+        ECHRNG = libc::ECHRNG,
+        EL2NSYNC = libc::EL2NSYNC,
+        EL3HLT = libc::EL3HLT,
+        EL3RST = libc::EL3RST,
+        ELNRNG = libc::ELNRNG,
+        EUNATCH = libc::EUNATCH,
+        ENOCSI = libc::ENOCSI,
+        EL2HLT = libc::EL2HLT,
+        EDEADLK = libc::EDEADLK,
+        ENOLCK = libc::ENOLCK,
+        ECANCELED = libc::ECANCELED,
+        ENOTSUP = libc::ENOTSUP,
+        EDQUOT = libc::EDQUOT,
+        EBADE = libc::EBADE,
+        EBADR = libc::EBADR,
+        EXFULL = libc::EXFULL,
+        ENOANO = libc::ENOANO,
+        EBADRQC = libc::EBADRQC,
+        EBADSLT = libc::EBADSLT,
+        EDEADLOCK = libc::EDEADLOCK,
+        EBFONT = libc::EBFONT,
+        EOWNERDEAD = libc::EOWNERDEAD,
+        ENOSTR = libc::ENOSTR,
+        ENODATA = libc::ENODATA,
+        ETIME = libc::ETIME,
+        ENOSR = libc::ENOSR,
+        ENONET = libc::ENONET,
+        ENOPKG = libc::ENOPKG,
+        EREMOTE = libc::EREMOTE,
+        ENOLINK = libc::ENOLINK,
+        EADV = libc::EADV,
+        ESRMNT = libc::ESRMNT,
+        ECOMM = libc::ECOMM,
+        EPROTO = libc::EPROTO,
+        EMULTIHOP = libc::EMULTIHOP,
+        EBADMSG = libc::EBADMSG,
+        ENAMETOOLONG = libc::ENAMETOOLONG,
+        EOVERFLOW = libc::EOVERFLOW,
+        ENOTUNIQ = libc::ENOTUNIQ,
+        EBADFD = libc::EBADFD,
+        EREMCHG = libc::EREMCHG,
+        ELIBACC = libc::ELIBACC,
+        ELIBBAD = libc::ELIBBAD,
+        ELIBSCN = libc::ELIBSCN,
+        ELIBMAX = libc::ELIBMAX,
+        ELIBEXEC = libc::ELIBEXEC,
+        EILSEQ = libc::EILSEQ,
+        ENOSYS = libc::ENOSYS,
+        ELOOP = libc::ELOOP,
+        ERESTART = libc::ERESTART,
+        ESTRPIPE = libc::ESTRPIPE,
+        ENOTEMPTY = libc::ENOTEMPTY,
+        EUSERS = libc::EUSERS,
+        ENOTRECOVERABLE = libc::ENOTRECOVERABLE,
+        EOPNOTSUPP = libc::EOPNOTSUPP,
+        EFPOS = libc::EFPOS,
+        ENOREMOTE = libc::ENOREMOTE,
+        ENONDP = libc::ENONDP,
+        EBADFSYS = libc::EBADFSYS,
+        EMORE = libc::EMORE,
+        ECTRLTERM = libc::ECTRLTERM,
+        ENOLIC = libc::ENOLIC,
+        ESRVRFAULT = libc::ESRVRFAULT,
+        EENDIAN = libc::EENDIAN,
+        ESECTYPEINVAL = libc::ESECTYPEINVAL,
+        ESTALE = libc::ESTALE,
+        EINPROGRESS = libc::EINPROGRESS,
+        EALREADY = libc::EALREADY,
+        ENOTSOCK = libc::ENOTSOCK,
+        EDESTADDRREQ = libc::EDESTADDRREQ,
+        EMSGSIZE = libc::EMSGSIZE,
+        EPROTOTYPE = libc::EPROTOTYPE,
+        ENOPROTOOPT = libc::ENOPROTOOPT,
+        EPROTONOSUPPORT = libc::EPROTONOSUPPORT,
+        ESOCKTNOSUPPORT = libc::ESOCKTNOSUPPORT,
+        EPFNOSUPPORT = libc::EPFNOSUPPORT,
+        EAFNOSUPPORT = libc::EAFNOSUPPORT,
+        EADDRINUSE = libc::EADDRINUSE,
+        EADDRNOTAVAIL = libc::EADDRNOTAVAIL,
+        ENETDOWN = libc::ENETDOWN,
+        ENETUNREACH = libc::ENETUNREACH,
+        ENETRESET = libc::ENETRESET,
+        ECONNABORTED = libc::ECONNABORTED,
+        ECONNRESET = libc::ECONNRESET,
+        ENOBUFS = libc::ENOBUFS,
+        EISCONN = libc::EISCONN,
+        ENOTCONN = libc::ENOTCONN,
+        ESHUTDOWN = libc::ESHUTDOWN,
+        ETOOMANYREFS = libc::ETOOMANYREFS,
+        ETIMEDOUT = libc::ETIMEDOUT,
+        ECONNREFUSED = libc::ECONNREFUSED,
+        EHOSTDOWN = libc::EHOSTDOWN,
+        EHOSTUNREACH = libc::EHOSTUNREACH,
+        EBADRPC = libc::EBADRPC,
+        ERPCMISMATCH = libc::ERPCMISMATCH,
+        EPROGUNAVAIL = libc::EPROGUNAVAIL,
+        EPROGMISMATCH = libc::EPROGMISMATCH,
+        EPROCUNAVAIL = libc::EPROCUNAVAIL,
+    }
+
+    impl Errno {
+        pub const EWOULDBLOCK: Errno = Errno::EAGAIN;
+    }
+
+    pub(crate) const fn from_i32(e: i32) -> Errno {
+        use self::Errno::*;
+
+        match e {
+            libc::EPERM => EPERM,
+            libc::ENOENT => ENOENT,
+            libc::ESRCH => ESRCH,
+            libc::EINTR => EINTR,
+            libc::EIO => EIO,
+            libc::ENXIO => ENXIO,
+            libc::E2BIG => E2BIG,
+            libc::ENOEXEC => ENOEXEC,
+            libc::EBADF => EBADF,
+            libc::ECHILD => ECHILD,
+            libc::EAGAIN => EAGAIN,
+            libc::ENOMEM => ENOMEM,
+            libc::EACCES => EACCES,
+            libc::EFAULT => EFAULT,
+            libc::ENOTBLK => ENOTBLK,
+            libc::EBUSY => EBUSY,
+            libc::EEXIST => EEXIST,
+            libc::EXDEV => EXDEV,
+            libc::ENODEV => ENODEV,
+            libc::ENOTDIR => ENOTDIR,
+            libc::EISDIR => EISDIR,
+            libc::EINVAL => EINVAL,
+            libc::ENFILE => ENFILE,
+            libc::EMFILE => EMFILE,
+            libc::ENOTTY => ENOTTY,
+            libc::ETXTBSY => ETXTBSY,
+            libc::EFBIG => EFBIG,
+            libc::ENOSPC => ENOSPC,
+            libc::ESPIPE => ESPIPE,
+            libc::EROFS => EROFS,
+            libc::EMLINK => EMLINK,
+            libc::EPIPE => EPIPE,
+            libc::EDOM => EDOM,
+            libc::ERANGE => ERANGE,
+            libc::ENOMSG => ENOMSG,
+            libc::EIDRM => EIDRM,
+            libc::ECHRNG => ECHRNG,
+            libc::EL2NSYNC => EL2NSYNC,
+            libc::EL3HLT => EL3HLT,
+            libc::EL3RST => EL3RST,
+            libc::ELNRNG => ELNRNG,
+            libc::EUNATCH => EUNATCH,
+            libc::ENOCSI => ENOCSI,
+            libc::EL2HLT => EL2HLT,
+            libc::EDEADLK => EDEADLK,
+            libc::ENOLCK => ENOLCK,
+            libc::ECANCELED => ECANCELED,
+            libc::ENOTSUP => ENOTSUP,
+            libc::EDQUOT => EDQUOT,
+            libc::EBADE => EBADE,
+            libc::EBADR => EBADR,
+            libc::EXFULL => EXFULL,
+            libc::ENOANO => ENOANO,
+            libc::EBADRQC => EBADRQC,
+            libc::EBADSLT => EBADSLT,
+            libc::EDEADLOCK => EDEADLOCK,
+            libc::EBFONT => EBFONT,
+            libc::EOWNERDEAD => EOWNERDEAD,
+            libc::ENOSTR => ENOSTR,
+            libc::ENODATA => ENODATA,
+            libc::ETIME => ETIME,
+            libc::ENOSR => ENOSR,
+            libc::ENONET => ENONET,
+            libc::ENOPKG => ENOPKG,
+            libc::EREMOTE => EREMOTE,
+            libc::ENOLINK => ENOLINK,
+            libc::EADV => EADV,
+            libc::ESRMNT => ESRMNT,
+            libc::ECOMM => ECOMM,
+            libc::EPROTO => EPROTO,
+            libc::EMULTIHOP => EMULTIHOP,
+            libc::EBADMSG => EBADMSG,
+            libc::ENAMETOOLONG => ENAMETOOLONG,
+            libc::EOVERFLOW => EOVERFLOW,
+            libc::ENOTUNIQ => ENOTUNIQ,
+            libc::EBADFD => EBADFD,
+            libc::EREMCHG => EREMCHG,
+            libc::ELIBACC => ELIBACC,
+            libc::ELIBBAD => ELIBBAD,
+            libc::ELIBSCN => ELIBSCN,
+            libc::ELIBMAX => ELIBMAX,
+            libc::ELIBEXEC => ELIBEXEC,
+            libc::EILSEQ => EILSEQ,
+            libc::ENOSYS => ENOSYS,
+            libc::ELOOP => ELOOP,
+            libc::ERESTART => ERESTART,
+            libc::ESTRPIPE => ESTRPIPE,
+            libc::ENOTEMPTY => ENOTEMPTY,
+            libc::EUSERS => EUSERS,
+            libc::ENOTRECOVERABLE => ENOTRECOVERABLE,
+            libc::EOPNOTSUPP => EOPNOTSUPP,
+            libc::EFPOS => EFPOS,
+            libc::ENOREMOTE => ENOREMOTE,
+            libc::ENONDP => ENONDP,
+            libc::EBADFSYS => EBADFSYS,
+            libc::EMORE => EMORE,
+            libc::ECTRLTERM => ECTRLTERM,
+            libc::ENOLIC => ENOLIC,
+            libc::ESRVRFAULT => ESRVRFAULT,
+            libc::EENDIAN => EENDIAN,
+            libc::ESECTYPEINVAL => ESECTYPEINVAL,
+            libc::ESTALE => ESTALE,
+            libc::EINPROGRESS => EINPROGRESS,
+            libc::EALREADY => EALREADY,
+            libc::ENOTSOCK => ENOTSOCK,
+            libc::EDESTADDRREQ => EDESTADDRREQ,
+            libc::EMSGSIZE => EMSGSIZE,
+            libc::EPROTOTYPE => EPROTOTYPE,
+            libc::ENOPROTOOPT => ENOPROTOOPT,
+            libc::EPROTONOSUPPORT => EPROTONOSUPPORT,
+            libc::ESOCKTNOSUPPORT => ESOCKTNOSUPPORT,
+            libc::EPFNOSUPPORT => EPFNOSUPPORT,
+            libc::EAFNOSUPPORT => EAFNOSUPPORT,
+            libc::EADDRINUSE => EADDRINUSE,
+            libc::EADDRNOTAVAIL => EADDRNOTAVAIL,
+            libc::ENETDOWN => ENETDOWN,
+            libc::ENETUNREACH => ENETUNREACH,
+            libc::ENETRESET => ENETRESET,
+            libc::ECONNABORTED => ECONNABORTED,
+            libc::ECONNRESET => ECONNRESET,
+            libc::ENOBUFS => ENOBUFS,
+            libc::EISCONN => EISCONN,
+            libc::ENOTCONN => ENOTCONN,
+            libc::ESHUTDOWN => ESHUTDOWN,
+            libc::ETOOMANYREFS => ETOOMANYREFS,
+            libc::ETIMEDOUT => ETIMEDOUT,
+            libc::ECONNREFUSED => ECONNREFUSED,
+            libc::EHOSTDOWN => EHOSTDOWN,
+            libc::EHOSTUNREACH => EHOSTUNREACH,
+            libc::EBADRPC => EBADRPC,
+            libc::ERPCMISMATCH => ERPCMISMATCH,
+            libc::EPROGUNAVAIL => EPROGUNAVAIL,
+            libc::EPROGMISMATCH => EPROGMISMATCH,
+            libc::EPROCUNAVAIL => EPROCUNAVAIL,
             _ => UnknownErrno,
         }
     }
