@@ -2234,7 +2234,7 @@ feature! {
 #![feature = "acct"]
 
 /// Process accounting
-#[cfg(not(any(target_os = "redox", target_os = "haiku", target_os = "cygwin")))]
+#[cfg(not(any(target_os = "redox", target_os = "haiku", target_os = "cygwin", anyqnx)))]
 pub mod acct {
     use crate::errno::Errno;
     use crate::{NixPath, Result};

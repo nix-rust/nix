@@ -108,7 +108,7 @@ libc_enum! {
                       target_os = "redox", target_os = "haiku")))]
         /// Emulator trap
         SIGEMT,
-        #[cfg(not(any(linux_android, target_os = "emscripten",
+        #[cfg(not(any(linux_android, anyqnx, target_os = "emscripten",
                       target_os = "fuchsia", target_os = "redox",
                       target_os = "haiku", target_os = "aix",
                       target_os = "solaris", target_os = "cygwin")))]
