@@ -13,10 +13,8 @@ use std::ffi::CStr;
 use std::ffi::OsString;
 #[cfg(not(any(target_os = "redox", target_os = "solaris")))]
 use std::ops::{Deref, DerefMut};
+use std::os::fd::{OwnedFd, RawFd};
 use std::os::unix::ffi::OsStringExt;
-#[cfg(not(target_os = "redox"))]
-use std::os::unix::io::OwnedFd;
-use std::os::unix::io::RawFd;
 #[cfg(any(
     target_os = "netbsd",
     apple_targets,
@@ -73,11 +71,9 @@ pub use self::posix_fadvise::{posix_fadvise, PosixFadviseAdvice};
 // 1. `AT_FDCWD` is usable for the whole process life, so it is `'static`.
 // 2. It is not a valid file descriptor, but OS will handle it for us when passed
 //    to `xxat(2)` calls.
-#[cfg(not(target_os = "redox"))] // Redox does not have this
 pub const AT_FDCWD: std::os::fd::BorrowedFd<'static> =
     unsafe { std::os::fd::BorrowedFd::borrow_raw(libc::AT_FDCWD) };
 
-#[cfg(not(target_os = "redox"))]
 #[cfg(any(feature = "fs", feature = "process", feature = "user"))]
 libc_bitflags! {
     /// Flags that control how the various *at syscalls behave.
@@ -99,7 +95,12 @@ libc_bitflags! {
         AT_NO_AUTOMOUNT;
         /// If the provided path is an empty string, operate on the provided directory file
         /// descriptor instead.
-        #[cfg(any(linux_android, target_os = "freebsd", target_os = "hurd"))]
+        #[cfg(any(
+            linux_android,
+            target_os = "freebsd",
+            target_os = "hurd",
+            target_os = "redox"
+        ))]
         AT_EMPTY_PATH;
         /// Used with [`faccessat`](crate::unistd::faccessat), the checks for accessibility are
         /// performed using the effective user and group IDs instead of the real user and group ID
@@ -270,7 +271,6 @@ pub fn open<P: ?Sized + NixPath>(
 /// [`openat`](https://pubs.opengroup.org/onlinepubs/9699919799/functions/openat.html)
 // The conversion is not identical on all operating systems.
 #[allow(clippy::useless_conversion)]
-#[cfg(not(target_os = "redox"))]
 pub fn openat<P: ?Sized + NixPath, Fd: std::os::fd::AsFd>(
     dirfd: Fd,
     path: &P,
@@ -421,7 +421,6 @@ cfg_if::cfg_if! {
 ///
 /// # See Also
 /// [`renameat`](https://pubs.opengroup.org/onlinepubs/9699919799/functions/rename.html)
-#[cfg(not(target_os = "redox"))]
 pub fn renameat<P1: ?Sized + NixPath, P2: ?Sized + NixPath, Fd1: std::os::fd::AsFd, Fd2: std::os::fd::AsFd>(
     old_dirfd: Fd1,
     old_path: &P1,
@@ -517,9 +516,6 @@ unsafe fn readlink_maybe_at<P: ?Sized + NixPath>(
 ) -> Result<libc::ssize_t> {
     path.with_nix_path(|cstr| unsafe {
         match dirfd {
-            #[cfg(target_os = "redox")]
-            Some(_) => unreachable!("redox does not have readlinkat(2)"),
-            #[cfg(not(target_os = "redox"))]
             Some(dirfd) => libc::readlinkat(
                 dirfd,
                 cstr.as_ptr(),
@@ -572,8 +568,6 @@ unsafe fn inner_readlink<P: ?Sized + NixPath>(
     // Let's try to ask lstat how many bytes to allocate.
     let mut try_size = {
         let reported_size = match dirfd {
-            #[cfg(target_os = "redox")]
-            Some(_) => unreachable!("redox does not have readlinkat(2)"),
             #[cfg(any(linux_android, target_os = "freebsd", target_os = "hurd"))]
             Some(dirfd) => {
                 // SAFETY:
@@ -596,7 +590,6 @@ unsafe fn inner_readlink<P: ?Sized + NixPath>(
             }
             #[cfg(not(any(
                 linux_android,
-                target_os = "redox",
                 target_os = "freebsd",
                 target_os = "hurd"
             )))]
@@ -676,7 +669,6 @@ pub fn readlink<P: ?Sized + NixPath>(path: &P) -> Result<OsString> {
 ///
 /// # See Also
 /// * [`readlink`](https://pubs.opengroup.org/onlinepubs/9699919799/functions/readlink.html)
-#[cfg(not(target_os = "redox"))]
 pub fn readlinkat<Fd: std::os::fd::AsFd,P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,

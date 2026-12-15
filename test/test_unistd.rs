@@ -1,9 +1,8 @@
 use libc::{_exit, mode_t, off_t};
 use nix::errno::Errno;
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 use nix::fcntl::readlink;
 use nix::fcntl::OFlag;
-#[cfg(not(target_os = "redox"))]
 use nix::fcntl::{self, open};
 #[cfg(not(any(
     target_os = "redox",
@@ -22,7 +21,6 @@ use nix::unistd::*;
 use std::env;
 #[cfg(not(any(target_os = "fuchsia", target_os = "redox")))]
 use std::ffi::CString;
-#[cfg(not(target_os = "redox"))]
 use std::fs::DirBuilder;
 use std::fs::{self, File};
 use std::io::Write;
@@ -890,7 +888,7 @@ fn test_canceling_alarm() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_symlinkat() {
     use nix::fcntl::AT_FDCWD;
 
@@ -920,7 +918,7 @@ fn test_symlinkat() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_linkat_file() {
     use nix::fcntl::AtFlags;
 
@@ -952,7 +950,7 @@ fn test_linkat_file() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 /// This test is the same as [test_linkat_file], but ensures that two different types can be used
 /// as the path arguments.
 fn test_linkat_pathtypes() {
@@ -986,7 +984,7 @@ fn test_linkat_pathtypes() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_linkat_olddirfd_none() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1026,7 +1024,7 @@ fn test_linkat_olddirfd_none() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_linkat_newdirfd_none() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1066,7 +1064,7 @@ fn test_linkat_newdirfd_none() {
 }
 
 #[test]
-#[cfg(not(any(apple_targets, target_os = "redox", target_os = "haiku")))]
+#[cfg(not(any(apple_targets, target_os = "haiku")))]
 fn test_linkat_no_follow_symlink() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1112,7 +1110,7 @@ fn test_linkat_no_follow_symlink() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_linkat_follow_symlink() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1164,7 +1162,6 @@ fn test_linkat_follow_symlink() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_unlinkat_dir_noremovedir() {
     let tempdir = tempdir().unwrap();
     let dirname = "foo_dir";
@@ -1185,7 +1182,6 @@ fn test_unlinkat_dir_noremovedir() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_unlinkat_dir_removedir() {
     let tempdir = tempdir().unwrap();
     let dirname = "foo_dir";
@@ -1205,7 +1201,6 @@ fn test_unlinkat_dir_removedir() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_unlinkat_file() {
     let tempdir = tempdir().unwrap();
     let filename = "foo.txt";
@@ -1243,21 +1238,25 @@ fn test_access_file_exists() {
         .expect("assertion failed");
 }
 
-#[cfg(not(target_os = "redox"))]
 #[test]
 fn test_user_into_passwd() {
-    let test_username = if cfg!(target_os = "haiku") {
-        // "nobody" unavailable on haiku
-        "user"
-    } else if cfg!(target_os = "cygwin") {
-        // the Windows admin user
-        "Administrator"
+    let nobody = if cfg!(target_os = "redox") {
+        User::from_uid(Uid::from_raw(0)).unwrap().unwrap()
     } else {
-        // get the UID of the "nobody" user
-        "nobody"
+        let test_username = if cfg!(target_os = "haiku") {
+            // "nobody" unavailable on haiku
+            "user"
+        } else if cfg!(target_os = "cygwin") {
+            // the Windows admin user
+            "Administrator"
+        } else {
+            // get the UID of the "nobody" user
+            "nobody"
+        };
+
+        User::from_name(test_username).unwrap().unwrap()
     };
 
-    let nobody = User::from_name(test_username).unwrap().unwrap();
     let pwd: libc::passwd = nobody.into();
     let _: User = (&pwd).into();
 }
@@ -1354,7 +1353,6 @@ fn test_getpeereid() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_faccessat_none_not_existing() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1370,7 +1368,6 @@ fn test_faccessat_none_not_existing() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_faccessat_not_existing() {
     use nix::fcntl::AtFlags;
 
@@ -1386,7 +1383,6 @@ fn test_faccessat_not_existing() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_faccessat_none_file_exists() {
     use nix::fcntl::AtFlags;
     use nix::fcntl::AT_FDCWD;
@@ -1404,7 +1400,6 @@ fn test_faccessat_none_file_exists() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_faccessat_file_exists() {
     use nix::fcntl::AtFlags;
 
