@@ -1,22 +1,19 @@
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 use std::fs;
 use std::fs::File;
 #[cfg(not(target_os = "redox"))]
 use std::os::unix::fs::symlink;
 #[cfg(not(any(target_os = "redox", target_os = "haiku")))]
 use std::os::unix::fs::PermissionsExt;
-#[cfg(not(target_os = "redox"))]
 use std::path::Path;
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 use std::time::{Duration, UNIX_EPOCH};
 
 use libc::mode_t;
 #[cfg(not(any(target_os = "netbsd", target_os = "redox")))]
 use libc::{S_IFLNK, S_IFMT};
 
-#[cfg(not(target_os = "redox"))]
 use nix::errno::Errno;
-#[cfg(not(target_os = "redox"))]
 use nix::fcntl;
 #[cfg(any(
     target_os = "linux",
@@ -25,33 +22,23 @@ use nix::fcntl;
     target_os = "netbsd"
 ))]
 use nix::sys::stat::lutimes;
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
-use nix::sys::stat::utimensat;
-#[cfg(not(target_os = "redox"))]
-use nix::sys::stat::FchmodatFlags;
-use nix::sys::stat::Mode;
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
-use nix::sys::stat::UtimensatFlags;
-#[cfg(not(target_os = "redox"))]
-use nix::sys::stat::{self};
-use nix::sys::stat::{fchmod, stat};
-#[cfg(not(target_os = "redox"))]
-use nix::sys::stat::{fchmodat, mkdirat};
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
-use nix::sys::stat::{futimens, utimes};
+use nix::sys::stat::{
+    self, fchmod, fchmodat, mkdirat, stat, FchmodatFlags, Mode,
+};
+#[cfg(not(target_os = "haiku"))]
+use nix::sys::stat::{futimens, utimensat, utimes, UtimensatFlags};
 
-#[cfg(not(any(target_os = "netbsd", target_os = "redox")))]
+#[cfg(not(target_os = "netbsd"))]
 use nix::sys::stat::FileStat;
 
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 use nix::sys::time::{TimeSpec, TimeVal, TimeValLike};
-#[cfg(not(target_os = "redox"))]
 use nix::unistd::chdir;
 
-#[cfg(not(any(target_os = "netbsd", target_os = "redox")))]
+#[cfg(not(target_os = "netbsd"))]
 use nix::Result;
 
-#[cfg(not(any(target_os = "netbsd", target_os = "redox")))]
+#[cfg(not(target_os = "netbsd"))]
 fn assert_stat_results(stat_result: Result<FileStat>) {
     let stats = stat_result.expect("stat call failed");
     assert!(stats.st_dev > 0); // must be positive integer, exact number machine dependent
@@ -106,7 +93,7 @@ fn test_stat_and_fstat() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "netbsd", target_os = "redox")))]
+#[cfg(not(target_os = "netbsd"))]
 fn test_fstatat() {
     let tempdir = tempfile::tempdir().unwrap();
     let filename = tempdir.path().join("foo.txt");
@@ -167,7 +154,6 @@ fn test_fchmod() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_fchmodat() {
     let _dr = crate::DirRestore::new();
     let tempdir = tempfile::tempdir().unwrap();
@@ -207,7 +193,7 @@ fn test_fchmodat() {
 ///
 /// The atime and mtime are expressed with a resolution of seconds because some file systems
 /// (like macOS's HFS+) do not have higher granularity.
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn assert_times_eq(
     exp_atime_sec: u64,
     exp_mtime_sec: u64,
@@ -224,7 +210,7 @@ fn assert_times_eq(
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_utimes() {
     let tempdir = tempfile::tempdir().unwrap();
     let fullpath = tempdir.path().join("file");
@@ -282,7 +268,7 @@ fn test_futimens() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_utimensat() {
     let _dr = crate::DirRestore::new();
     let tempdir = tempfile::tempdir().unwrap();
@@ -318,7 +304,6 @@ fn test_utimensat() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_mkdirat_success_path() {
     let tempdir = tempfile::tempdir().unwrap();
     let filename = "example_subdir";
@@ -348,7 +333,6 @@ fn test_mkdirat_success_mode() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_mkdirat_fail() {
     let tempdir = tempfile::tempdir().unwrap();
     let not_dir_filename = "example_not_dir";
@@ -384,13 +368,7 @@ fn test_mknod() {
 }
 
 #[test]
-#[cfg(not(any(
-    solarish,
-    freebsdlike,
-    apple_targets,
-    target_os = "haiku",
-    target_os = "redox"
-)))]
+#[cfg(not(any(solarish, freebsdlike, apple_targets, target_os = "haiku",)))]
 fn test_mknodat() {
     use fcntl::{AtFlags, OFlag};
     use nix::dir::Dir;
@@ -409,7 +387,7 @@ fn test_mknodat() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_futimens_unchanged() {
     let tempdir = tempfile::tempdir().unwrap();
     let fullpath = tempdir.path().join("file");
@@ -441,7 +419,7 @@ fn test_futimens_unchanged() {
 }
 
 #[test]
-#[cfg(not(any(target_os = "redox", target_os = "haiku")))]
+#[cfg(not(target_os = "haiku"))]
 fn test_utimensat_unchanged() {
     let _dr = crate::DirRestore::new();
     let tempdir = tempfile::tempdir().unwrap();
