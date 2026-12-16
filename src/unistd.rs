@@ -2,7 +2,6 @@
 
 use crate::errno::Errno;
 
-#[cfg(not(target_os = "redox"))]
 #[cfg(feature = "fs")]
 use crate::fcntl::AtFlags;
 
@@ -26,9 +25,7 @@ use crate::{Error, NixPath, Result};
 use cfg_if::cfg_if;
 use libc::{c_char, c_int, c_long, c_uint, gid_t, off_t, pid_t, size_t, uid_t};
 use std::convert::Infallible;
-#[cfg(not(target_os = "redox"))]
-use std::ffi::CString;
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 use std::{fmt, mem, ptr};
@@ -888,7 +885,6 @@ pub fn mkfifoat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
 /// # References
 ///
 /// [POSIX](https://pubs.opengroup.org/onlinepubs/9699919799/functions/symlinkat.html)
-#[cfg(not(target_os = "redox"))]
 pub fn symlinkat<Fd: std::os::fd::AsFd, P1: ?Sized + NixPath, P2: ?Sized + NixPath>(
     path1: &P1,
     dirfd: Fd,
@@ -1039,10 +1035,8 @@ pub fn fchown<Fd: std::os::fd::AsFd>(fd: Fd, owner: Option<Uid>, group: Option<G
 
 // Just a wrapper around `AtFlags` so that we can help our users migrate.
 #[allow(missing_docs)]
-#[cfg(not(target_os = "redox"))]
 pub type FchownatFlags = AtFlags;
 #[allow(missing_docs)]
-#[cfg(not(target_os = "redox"))]
 impl FchownatFlags {
     #[deprecated(since = "0.28.0", note = "The variant is deprecated, please use `AtFlags` instead")]
     #[allow(non_upper_case_globals)]
@@ -1069,7 +1063,6 @@ impl FchownatFlags {
 /// # References
 ///
 /// [fchownat(2)](https://pubs.opengroup.org/onlinepubs/9699919799/functions/fchownat.html).
-#[cfg(not(target_os = "redox"))]
 pub fn fchownat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -1567,10 +1560,8 @@ pub fn isatty<Fd: std::os::fd::AsFd>(fd: Fd) -> Result<bool> {
 }
 
 #[allow(missing_docs)]
-#[cfg(not(target_os = "redox"))]
 pub type LinkatFlags = AtFlags;
 #[allow(missing_docs)]
-#[cfg(not(target_os = "redox"))]
 impl LinkatFlags {
     #[deprecated(since = "0.28.0", note = "The variant is deprecated, please use `AtFlags` instead")]
     #[allow(non_upper_case_globals)]
@@ -1595,7 +1586,6 @@ impl LinkatFlags {
 ///
 /// # References
 /// See also [linkat(2)](https://pubs.opengroup.org/onlinepubs/9699919799/functions/linkat.html)
-#[cfg(not(target_os = "redox"))] // Redox does not have this yet
 pub fn linkat<Fd1: std::os::fd::AsFd, Fd2: std::os::fd::AsFd, P1: ?Sized + NixPath, P2: ?Sized + NixPath>(
     olddirfd: Fd1,
     oldpath: &P1,
@@ -1649,7 +1639,6 @@ pub enum UnlinkatFlags {
 ///
 /// # References
 /// See also [unlinkat(2)](https://pubs.opengroup.org/onlinepubs/9699919799/functions/unlinkat.html)
-#[cfg(not(target_os = "redox"))]
 pub fn unlinkat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -2673,10 +2662,8 @@ pub enum SysconfVar {
     /// Maximum number of simultaneous supplementary group IDs per process.
     NGROUPS_MAX = libc::_SC_NGROUPS_MAX,
     /// Initial size of `getgrgid_r` and `getgrnam_r` data buffers
-    #[cfg(not(target_os = "redox"))]
     GETGR_R_SIZE_MAX = libc::_SC_GETGR_R_SIZE_MAX,
     /// Initial size of `getpwuid_r` and `getpwnam_r` data buffers
-    #[cfg(not(target_os = "redox"))]
     GETPW_R_SIZE_MAX = libc::_SC_GETPW_R_SIZE_MAX,
     /// The maximum number of open message queue descriptors a process may hold.
     #[cfg(not(any(target_os = "redox", target_os = "haiku")))]
@@ -3459,8 +3446,6 @@ pub fn access<P: ?Sized + NixPath>(path: &P, amode: AccessFlags) -> Result<()> {
 /// # References
 ///
 /// [faccessat(2)](http://pubs.opengroup.org/onlinepubs/9699919799/functions/faccessat.html)
-// redox: does not appear to support the *at family of syscalls.
-#[cfg(not(target_os = "redox"))]
 pub fn faccessat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -3508,7 +3493,6 @@ feature! {
 /// fields are based on the user's locale, which could be non-UTF8, while other fields are
 /// guaranteed to conform to [`NAME_REGEX`](https://serverfault.com/a/73101/407341), which only
 /// contains ASCII.
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct User {
     /// Username
@@ -3536,6 +3520,7 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        target_os = "redox",
     )))]
     pub class: CString,
     /// Last password change
@@ -3548,6 +3533,7 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        target_os = "redox",
     )))]
     pub change: libc::time_t,
     /// Expiration time of account
@@ -3560,11 +3546,11 @@ pub struct User {
         target_os = "hurd",
         target_os = "emscripten",
         target_os = "cygwin",
+        target_os = "redox",
     )))]
     pub expire: libc::time_t,
 }
 
-#[cfg(not(target_os = "redox"))] //RedoxFS does not support passwd
 impl From<&libc::passwd> for User {
     fn from(pw: &libc::passwd) -> User {
         unsafe {
@@ -3615,6 +3601,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    target_os = "redox",
                 )))]
                 class: CString::new(CStr::from_ptr(pw.pw_class).to_bytes())
                     .unwrap(),
@@ -3627,6 +3614,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    target_os = "redox",
                 )))]
                 change: pw.pw_change,
                 #[cfg(not(any(
@@ -3638,6 +3626,7 @@ impl From<&libc::passwd> for User {
                     target_os = "hurd",
                     target_os = "emscripten",
                     target_os = "cygwin",
+                    target_os = "redox",
                 )))]
                 expire: pw.pw_expire,
             }
@@ -3645,7 +3634,6 @@ impl From<&libc::passwd> for User {
     }
 }
 
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 impl From<User> for libc::passwd {
     fn from(u: User) -> Self {
         let name = match CString::new(u.name) {
@@ -3681,6 +3669,7 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                target_os = "redox",
             )))]
             pw_class: u.class.into_raw(),
             #[cfg(not(any(
@@ -3692,6 +3681,7 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                target_os = "redox",
             )))]
             pw_change: u.change,
             #[cfg(not(any(
@@ -3703,6 +3693,7 @@ impl From<User> for libc::passwd {
                 target_os = "hurd",
                 target_os = "emscripten",
                 target_os = "cygwin",
+                target_os = "redox",
             )))]
             pw_expire: u.expire,
             #[cfg(solarish)]
@@ -3715,7 +3706,6 @@ impl From<User> for libc::passwd {
     }
 }
 
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 impl User {
     /// # Safety
     ///
@@ -3820,7 +3810,6 @@ impl User {
 }
 
 /// Representation of a Group, based on `libc::group`
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Group {
     /// Group name
@@ -3833,7 +3822,6 @@ pub struct Group {
     pub mem: Vec<String>,
 }
 
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 impl From<&libc::group> for Group {
     fn from(gr: &libc::group) -> Group {
         unsafe {
@@ -3860,7 +3848,6 @@ impl From<&libc::group> for Group {
     }
 }
 
-#[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 impl Group {
     unsafe fn members(mem: *mut *mut c_char) -> Vec<String> {
         let mut ret = Vec::new();

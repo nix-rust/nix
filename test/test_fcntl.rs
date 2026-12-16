@@ -1,9 +1,5 @@
-#[cfg(not(target_os = "redox"))]
 use nix::errno::*;
-#[cfg(not(target_os = "redox"))]
-use nix::fcntl::{open, readlink, OFlag};
-#[cfg(not(target_os = "redox"))]
-use nix::fcntl::{openat, readlinkat, renameat};
+use nix::fcntl::{open, openat, readlink, readlinkat, renameat, OFlag};
 
 #[cfg(target_os = "linux")]
 use nix::fcntl::{openat2, OpenHow, ResolveFlag};
@@ -18,21 +14,14 @@ use nix::fcntl::{openat2, OpenHow, ResolveFlag};
     )
 ))]
 use nix::fcntl::{renameat2, RenameFlags};
-#[cfg(not(target_os = "redox"))]
 use nix::sys::stat::Mode;
-#[cfg(not(target_os = "redox"))]
 use nix::unistd::read;
-#[cfg(not(target_os = "redox"))]
 use std::fs::File;
-#[cfg(not(target_os = "redox"))]
 use std::io::prelude::*;
-#[cfg(not(target_os = "redox"))]
 use std::os::unix::fs;
-#[cfg(not(target_os = "redox"))]
 use tempfile::NamedTempFile;
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 // QEMU does not handle openat well enough to satisfy this test
 // https://gitlab.com/qemu-project/qemu/-/issues/829
 #[cfg_attr(qemu, ignore)]
@@ -113,7 +102,6 @@ fn test_openat2_forbidden() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_renameat() {
     let old_dir = tempfile::tempdir().unwrap();
     let old_dirfd =
@@ -242,7 +230,6 @@ fn test_renameat2_noreplace() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
 fn test_readlink() {
     let tempdir = tempfile::tempdir().unwrap();
     let src = tempdir.path().join("a");
