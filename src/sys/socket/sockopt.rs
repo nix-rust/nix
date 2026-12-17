@@ -1621,21 +1621,13 @@ impl SetSockOpt for FilterDetach {
 pub trait Get<T> {
     /// Returns an uninitialized value.
     fn uninit() -> Self;
-    /// Returns a pointer to the stored value. This pointer will be passed to the system's
-    /// `getsockopt` call (`man 3p getsockopt`, argument `option_value`).
-    fn ffi_ptr(&mut self) -> *mut c_void;
-    /// Returns length of the stored value. This pointer will be passed to the system's
-    /// `getsockopt` call (`man 3p getsockopt`, argument `option_len`).
-    fn ffi_len(&mut self) -> *mut socklen_t;
     /// Returns pointers to the stored value and its length from a single mutable borrow.
     /// These pointers will be passed to the system's `getsockopt` call (`man 3p getsockopt`,
     /// arguments `option_value` and `option_len`).
     ///
     /// Obtaining both pointers from one `&mut self` borrow avoids invalidating the value
     /// pointer with a subsequent `&mut self` reborrow under Stacked Borrows.
-    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
-        (self.ffi_ptr(), self.ffi_len())
-    }
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t);
     /// Returns the hopefully initialized inner value.
     unsafe fn assume_init(self) -> T;
 }
@@ -1669,14 +1661,6 @@ impl<T> Get<T> for GetStruct<T> {
             len: mem::size_of::<T>() as socklen_t,
             val: MaybeUninit::uninit(),
         }
-    }
-
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
     }
 
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
@@ -1730,14 +1714,6 @@ impl Get<bool> for GetBool {
             len: mem::size_of::<c_int>() as socklen_t,
             val: MaybeUninit::uninit(),
         }
-    }
-
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
     }
 
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
@@ -1797,14 +1773,6 @@ impl Get<u8> for GetU8 {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
-    }
-
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
         (self.val.as_mut_ptr().cast(), &mut self.len)
     }
@@ -1859,14 +1827,6 @@ impl Get<usize> for GetUsize {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
-    }
-
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
         (self.val.as_mut_ptr().cast(), &mut self.len)
     }
@@ -1919,14 +1879,6 @@ impl Get<OwnedFd> for GetOwnedFd {
             len: mem::size_of::<c_int>() as socklen_t,
             val: MaybeUninit::uninit(),
         }
-    }
-
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
     }
 
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
@@ -1984,14 +1936,6 @@ impl<T: AsMut<[u8]>> Get<OsString> for GetOsString<T> {
             len: mem::size_of::<T>() as socklen_t,
             val: MaybeUninit::uninit(),
         }
-    }
-
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
     }
 
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
@@ -2054,14 +1998,6 @@ impl<T: AsMut<[u8]>> Get<CString> for GetCString<T> {
             len: mem::size_of::<T>() as socklen_t,
             val: MaybeUninit::uninit(),
         }
-    }
-
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
     }
 
     fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
