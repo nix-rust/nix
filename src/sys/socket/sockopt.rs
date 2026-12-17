@@ -113,13 +113,14 @@ macro_rules! getsockopt_impl {
                 let mut getter: $getter = Get::uninit();
                 let level = $level;
                 let flag = $flag;
+                let (ffi_ptr, ffi_len) = getter.ffi_ptrs();
                 let res = unsafe {
                     libc::getsockopt(
                         fd.as_fd().as_raw_fd(),
                         level,
                         flag,
-                        getter.ffi_ptr(),
-                        getter.ffi_len(),
+                        ffi_ptr,
+                        ffi_len,
                     )
                 };
                 $crate::errno::Errno::result(res)?;
@@ -1620,12 +1621,13 @@ impl SetSockOpt for FilterDetach {
 pub trait Get<T> {
     /// Returns an uninitialized value.
     fn uninit() -> Self;
-    /// Returns a pointer to the stored value. This pointer will be passed to the system's
-    /// `getsockopt` call (`man 3p getsockopt`, argument `option_value`).
-    fn ffi_ptr(&mut self) -> *mut c_void;
-    /// Returns length of the stored value. This pointer will be passed to the system's
-    /// `getsockopt` call (`man 3p getsockopt`, argument `option_len`).
-    fn ffi_len(&mut self) -> *mut socklen_t;
+    /// Returns pointers to the stored value and its length from a single mutable borrow.
+    /// These pointers will be passed to the system's `getsockopt` call (`man 3p getsockopt`,
+    /// arguments `option_value` and `option_len`).
+    ///
+    /// Obtaining both pointers from one `&mut self` borrow avoids invalidating the value
+    /// pointer with a subsequent `&mut self` reborrow under Stacked Borrows.
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t);
     /// Returns the hopefully initialized inner value.
     unsafe fn assume_init(self) -> T;
 }
@@ -1661,12 +1663,8 @@ impl<T> Get<T> for GetStruct<T> {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> T {
@@ -1718,12 +1716,8 @@ impl Get<bool> for GetBool {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> bool {
@@ -1779,12 +1773,8 @@ impl Get<u8> for GetU8 {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> u8 {
@@ -1837,12 +1827,8 @@ impl Get<usize> for GetUsize {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> usize {
@@ -1895,12 +1881,8 @@ impl Get<OwnedFd> for GetOwnedFd {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> OwnedFd {
@@ -1956,12 +1938,8 @@ impl<T: AsMut<[u8]>> Get<OsString> for GetOsString<T> {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> OsString {
@@ -2022,12 +2000,8 @@ impl<T: AsMut<[u8]>> Get<CString> for GetCString<T> {
         }
     }
 
-    fn ffi_ptr(&mut self) -> *mut c_void {
-        self.val.as_mut_ptr().cast()
-    }
-
-    fn ffi_len(&mut self) -> *mut socklen_t {
-        &mut self.len
+    fn ffi_ptrs(&mut self) -> (*mut c_void, *mut socklen_t) {
+        (self.val.as_mut_ptr().cast(), &mut self.len)
     }
 
     unsafe fn assume_init(self) -> CString {
@@ -2035,5 +2009,89 @@ impl<T: AsMut<[u8]>> Get<CString> for GetCString<T> {
         CStr::from_bytes_until_nul(v.as_mut())
             .expect("string should be null-terminated")
             .to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_ffi_ptrs_aliasing() {
+        // Writing through both pointers returned by `ffi_ptrs` must remain valid
+        // under Stacked Borrows regardless of write order.
+        let mut g = GetStruct::<i32>::uninit();
+        let (val_ptr, len_ptr) = g.ffi_ptrs();
+        unsafe {
+            assert_eq!(*len_ptr, mem::size_of::<i32>() as socklen_t);
+            *val_ptr.cast::<i32>() = 42;
+            *len_ptr = mem::size_of::<i32>() as socklen_t;
+            assert_eq!(g.assume_init(), 42);
+        }
+
+        let mut g = GetBool::uninit();
+        let (val_ptr, len_ptr) = g.ffi_ptrs();
+        unsafe {
+            *len_ptr = mem::size_of::<c_int>() as socklen_t;
+            *val_ptr.cast::<c_int>() = 1;
+            assert!(g.assume_init());
+        }
+
+        #[cfg(feature = "net")]
+        {
+            let mut g = GetU8::uninit();
+            let (val_ptr, len_ptr) = g.ffi_ptrs();
+            unsafe {
+                *len_ptr = mem::size_of::<u8>() as socklen_t;
+                *val_ptr.cast::<u8>() = 7;
+                assert_eq!(g.assume_init(), 7);
+            }
+        }
+
+        let mut g = GetUsize::uninit();
+        let (val_ptr, len_ptr) = g.ffi_ptrs();
+        unsafe {
+            *len_ptr = mem::size_of::<c_int>() as socklen_t;
+            *val_ptr.cast::<c_int>() = 128;
+            assert_eq!(g.assume_init(), 128);
+        }
+
+        let mut g = GetOwnedFd::uninit();
+        let (val_ptr, len_ptr) = g.ffi_ptrs();
+        unsafe {
+            *len_ptr = mem::size_of::<c_int>() as socklen_t;
+            *val_ptr.cast::<c_int>() = 3;
+            assert_eq!(*val_ptr.cast::<c_int>(), 3);
+            assert_eq!(*len_ptr, mem::size_of::<c_int>() as socklen_t);
+        }
+
+        let mut g = GetOsString::<[u8; 8]>::uninit();
+        let (val_ptr, len_ptr) = g.ffi_ptrs();
+        unsafe {
+            let bytes = b"eth0\0\0\0\0";
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                val_ptr.cast::<u8>(),
+                bytes.len(),
+            );
+            *len_ptr = 5;
+            assert_eq!(g.assume_init(), OsString::from("eth0"));
+        }
+
+        #[cfg(all(target_os = "macos", feature = "net"))]
+        {
+            let mut g = GetCString::<[u8; 8]>::uninit();
+            let (val_ptr, len_ptr) = g.ffi_ptrs();
+            unsafe {
+                let bytes = b"lo0\0\0\0\0\0";
+                std::ptr::copy_nonoverlapping(
+                    bytes.as_ptr(),
+                    val_ptr.cast::<u8>(),
+                    bytes.len(),
+                );
+                *len_ptr = 4;
+                assert_eq!(g.assume_init(), CString::new("lo0").unwrap());
+            }
+        }
     }
 }
