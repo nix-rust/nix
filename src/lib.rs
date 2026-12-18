@@ -135,6 +135,7 @@ feature! {
     #[cfg(any(linux_android,
               bsd,
               solarish,
+              target_os = "haiku",
               target_os = "hurd"))]
     #[deny(missing_docs)]
     pub mod ifaddrs;
