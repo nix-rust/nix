@@ -1189,43 +1189,51 @@ impl SockaddrLike for SockaddrStorage {
             // If length is not available and addr is of a fixed-length type,
             // copy it.  If addr is of a variable length type and len is not
             // available, then there's nothing we can do.
+            //
+            // Start from a zeroed union so that the bytes outside the active
+            // variant are initialized too. Methods like `len()` and
+            // `as_unix_addr()` read past the end of the shorter variants
+            // (e.g. `sun_len`) before checking the family.
+            // See https://github.com/nix-rust/nix/issues/2612
+            let mut ss: Self = unsafe { mem::zeroed() };
             match unsafe { (*addr).sa_family as i32 } {
                 #[cfg(linux_android)]
-                libc::AF_ALG => unsafe {
-                    AlgAddr::from_raw(addr, l).map(|alg| Self { alg })
-                },
+                libc::AF_ALG => {
+                    ss.alg = unsafe { AlgAddr::from_raw(addr, l) }?;
+                }
                 #[cfg(feature = "net")]
-                libc::AF_INET => unsafe {
-                    SockaddrIn::from_raw(addr, l).map(|sin| Self { sin })
-                },
+                libc::AF_INET => {
+                    ss.sin = unsafe { SockaddrIn::from_raw(addr, l) }?;
+                }
                 #[cfg(feature = "net")]
-                libc::AF_INET6 => unsafe {
-                    SockaddrIn6::from_raw(addr, l).map(|sin6| Self { sin6 })
-                },
+                libc::AF_INET6 => {
+                    ss.sin6 = unsafe { SockaddrIn6::from_raw(addr, l) }?;
+                }
                 #[cfg(any(bsd, solarish, target_os = "haiku"))]
                 #[cfg(feature = "net")]
-                libc::AF_LINK => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                libc::AF_LINK => {
+                    ss.dl = unsafe { LinkAddr::from_raw(addr, l) }?;
+                }
                 #[cfg(linux_android)]
-                libc::AF_NETLINK => unsafe {
-                    NetlinkAddr::from_raw(addr, l).map(|nl| Self { nl })
-                },
+                libc::AF_NETLINK => {
+                    ss.nl = unsafe { NetlinkAddr::from_raw(addr, l) }?;
+                }
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                libc::AF_PACKET => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                libc::AF_PACKET => {
+                    ss.dl = unsafe { LinkAddr::from_raw(addr, l) }?;
+                }
                 #[cfg(all(feature = "ioctl", target_os = "macos"))]
-                libc::AF_SYSTEM => unsafe {
-                    SysControlAddr::from_raw(addr, l).map(|sctl| Self { sctl })
-                },
+                libc::AF_SYSTEM => {
+                    ss.sctl = unsafe { SysControlAddr::from_raw(addr, l) }?;
+                }
                 #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => unsafe {
-                    VsockAddr::from_raw(addr, l).map(|vsock| Self { vsock })
-                },
-                _ => None,
+                libc::AF_VSOCK => {
+                    ss.vsock = unsafe { VsockAddr::from_raw(addr, l) }?;
+                }
+                _ => return None,
             }
+            Some(ss)
         }
     }
 
@@ -1387,41 +1395,11 @@ impl SockaddrStorage {
 
 impl fmt::Debug for SockaddrStorage {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let mut ds = f.debug_tuple("SockaddrStorage");
-        // Only the union variant that matches the address family is guaranteed
-        // to be initialized. For example `getifaddrs` builds a storage via
-        // `from_raw(_, None)`, which initializes just that variant and leaves
-        // the rest of the union uninitialized. We must therefore dispatch on
-        // the family and format only the active variant, exactly like the
-        // `Display`, `Hash` and `PartialEq` impls do. Formatting the raw `ss`
-        // field would read the uninitialized tail of the union.
-        // See https://github.com/nix-rust/nix/issues/2612
-        unsafe {
-            match self.ss.ss_family as i32 {
-                #[cfg(linux_android)]
-                libc::AF_ALG => ds.field(&self.alg),
-                #[cfg(feature = "net")]
-                libc::AF_INET => ds.field(&self.sin),
-                #[cfg(feature = "net")]
-                libc::AF_INET6 => ds.field(&self.sin6),
-                #[cfg(any(bsd, solarish))]
-                #[cfg(feature = "net")]
-                libc::AF_LINK => ds.field(&self.dl),
-                #[cfg(linux_android)]
-                libc::AF_NETLINK => ds.field(&self.nl),
-                #[cfg(any(linux_android, target_os = "fuchsia"))]
-                #[cfg(feature = "net")]
-                libc::AF_PACKET => ds.field(&self.dl),
-                #[cfg(target_os = "macos")]
-                #[cfg(feature = "ioctl")]
-                libc::AF_SYSTEM => ds.field(&self.sctl),
-                libc::AF_UNIX => ds.field(&self.su),
-                #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => ds.field(&self.vsock),
-                _ => ds.field(&self.ss),
-            };
-        }
-        ds.finish()
+        f.debug_struct("SockaddrStorage")
+            // Safe because sockaddr_storage has the least specific
+            // field types
+            .field("ss", unsafe { &self.ss })
+            .finish()
     }
 }
 
@@ -2234,23 +2212,20 @@ mod tests {
         /// Regression test for
         /// <https://github.com/nix-rust/nix/issues/2612>.
         ///
-        /// `getifaddrs` builds a `SockaddrStorage` through `from_raw(_, None)`,
-        /// which only initializes the union variant that matches the address
-        /// family and leaves the rest of the storage uninitialized. The
-        /// `Debug` impl must format just that variant; dumping the whole
-        /// `sockaddr_storage` would read the uninitialized tail of the union.
+        /// `getifaddrs` builds a `SockaddrStorage` through `from_raw(_, None)`.
+        /// The parts of the union outside the active variant must still be
+        /// initialized, because `Debug`, `len()` and the family accessors read
+        /// them (e.g. `as_unix_addr()` reads `sun_len`). Run under Miri to
+        /// catch uninitialized reads.
         #[test]
-        fn debug_reads_only_active_variant() {
+        fn from_raw_without_len_initializes_storage() {
             let sin = SockaddrIn::new(10, 0, 0, 1, 8080);
-            // Intentionally pass `None` for the length so only the `sin`
-            // variant of the union gets initialized, like `getifaddrs` does.
             let ss = unsafe { SockaddrStorage::from_raw(sin.as_ptr(), None) }
                 .unwrap();
-            let debug = format!("{ss:?}");
-            assert!(
-                debug.contains("SockaddrIn"),
-                "Debug should format the active variant, got: {debug}"
-            );
+            let _ = format!("{ss:?}");
+            let _ = ss.len();
+            assert!(ss.as_unix_addr().is_none());
+            assert_eq!(ss.as_sockaddr_in(), Some(&sin));
         }
     }
 
