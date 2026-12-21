@@ -1195,45 +1195,62 @@ impl SockaddrLike for SockaddrStorage {
             // `as_unix_addr()` read past the end of the shorter variants
             // (e.g. `sun_len`) before checking the family.
             // See https://github.com/nix-rust/nix/issues/2612
-            let mut ss: Self = unsafe { mem::zeroed() };
+            // Each arm builds its own zeroed storage (rather than sharing one
+            // above the match) so that platforms where none of these address
+            // families are enabled don't end up with unused/unreachable code.
             match unsafe { (*addr).sa_family as i32 } {
                 #[cfg(linux_android)]
-                libc::AF_ALG => {
-                    ss.alg = unsafe { AlgAddr::from_raw(addr, l) }?;
-                }
+                libc::AF_ALG => unsafe { AlgAddr::from_raw(addr, l) }.map(|alg| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.alg = alg;
+                    ss
+                }),
                 #[cfg(feature = "net")]
-                libc::AF_INET => {
-                    ss.sin = unsafe { SockaddrIn::from_raw(addr, l) }?;
-                }
+                libc::AF_INET => unsafe { SockaddrIn::from_raw(addr, l) }.map(|sin| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sin = sin;
+                    ss
+                }),
                 #[cfg(feature = "net")]
-                libc::AF_INET6 => {
-                    ss.sin6 = unsafe { SockaddrIn6::from_raw(addr, l) }?;
-                }
+                libc::AF_INET6 => unsafe { SockaddrIn6::from_raw(addr, l) }.map(|sin6| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sin6 = sin6;
+                    ss
+                }),
                 #[cfg(any(bsd, solarish, target_os = "haiku"))]
                 #[cfg(feature = "net")]
-                libc::AF_LINK => {
-                    ss.dl = unsafe { LinkAddr::from_raw(addr, l) }?;
-                }
+                libc::AF_LINK => unsafe { LinkAddr::from_raw(addr, l) }.map(|dl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.dl = dl;
+                    ss
+                }),
                 #[cfg(linux_android)]
-                libc::AF_NETLINK => {
-                    ss.nl = unsafe { NetlinkAddr::from_raw(addr, l) }?;
-                }
+                libc::AF_NETLINK => unsafe { NetlinkAddr::from_raw(addr, l) }.map(|nl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.nl = nl;
+                    ss
+                }),
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                libc::AF_PACKET => {
-                    ss.dl = unsafe { LinkAddr::from_raw(addr, l) }?;
-                }
+                libc::AF_PACKET => unsafe { LinkAddr::from_raw(addr, l) }.map(|dl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.dl = dl;
+                    ss
+                }),
                 #[cfg(all(feature = "ioctl", target_os = "macos"))]
-                libc::AF_SYSTEM => {
-                    ss.sctl = unsafe { SysControlAddr::from_raw(addr, l) }?;
-                }
+                libc::AF_SYSTEM => unsafe { SysControlAddr::from_raw(addr, l) }.map(|sctl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sctl = sctl;
+                    ss
+                }),
                 #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => {
-                    ss.vsock = unsafe { VsockAddr::from_raw(addr, l) }?;
-                }
-                _ => return None,
+                libc::AF_VSOCK => unsafe { VsockAddr::from_raw(addr, l) }.map(|vsock| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.vsock = vsock;
+                    ss
+                }),
+                _ => None,
             }
-            Some(ss)
         }
     }
 
