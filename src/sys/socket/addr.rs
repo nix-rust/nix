@@ -1189,41 +1189,66 @@ impl SockaddrLike for SockaddrStorage {
             // If length is not available and addr is of a fixed-length type,
             // copy it.  If addr is of a variable length type and len is not
             // available, then there's nothing we can do.
+            //
+            // Start from a zeroed union so that the bytes outside the active
+            // variant are initialized too. Methods like `len()` and
+            // `as_unix_addr()` read past the end of the shorter variants
+            // (e.g. `sun_len`) before checking the family.
+            // See https://github.com/nix-rust/nix/issues/2612
+            // Each arm builds its own zeroed storage (rather than sharing one
+            // above the match) so that platforms where none of these address
+            // families are enabled don't end up with unused/unreachable code.
             match unsafe { (*addr).sa_family as i32 } {
                 #[cfg(linux_android)]
-                libc::AF_ALG => unsafe {
-                    AlgAddr::from_raw(addr, l).map(|alg| Self { alg })
-                },
+                libc::AF_ALG => unsafe { AlgAddr::from_raw(addr, l) }.map(|alg| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.alg = alg;
+                    ss
+                }),
                 #[cfg(feature = "net")]
-                libc::AF_INET => unsafe {
-                    SockaddrIn::from_raw(addr, l).map(|sin| Self { sin })
-                },
+                libc::AF_INET => unsafe { SockaddrIn::from_raw(addr, l) }.map(|sin| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sin = sin;
+                    ss
+                }),
                 #[cfg(feature = "net")]
-                libc::AF_INET6 => unsafe {
-                    SockaddrIn6::from_raw(addr, l).map(|sin6| Self { sin6 })
-                },
+                libc::AF_INET6 => unsafe { SockaddrIn6::from_raw(addr, l) }.map(|sin6| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sin6 = sin6;
+                    ss
+                }),
                 #[cfg(any(bsd, solarish, target_os = "haiku"))]
                 #[cfg(feature = "net")]
-                libc::AF_LINK => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                libc::AF_LINK => unsafe { LinkAddr::from_raw(addr, l) }.map(|dl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.dl = dl;
+                    ss
+                }),
                 #[cfg(linux_android)]
-                libc::AF_NETLINK => unsafe {
-                    NetlinkAddr::from_raw(addr, l).map(|nl| Self { nl })
-                },
+                libc::AF_NETLINK => unsafe { NetlinkAddr::from_raw(addr, l) }.map(|nl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.nl = nl;
+                    ss
+                }),
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                libc::AF_PACKET => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                libc::AF_PACKET => unsafe { LinkAddr::from_raw(addr, l) }.map(|dl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.dl = dl;
+                    ss
+                }),
                 #[cfg(all(feature = "ioctl", target_os = "macos"))]
-                libc::AF_SYSTEM => unsafe {
-                    SysControlAddr::from_raw(addr, l).map(|sctl| Self { sctl })
-                },
+                libc::AF_SYSTEM => unsafe { SysControlAddr::from_raw(addr, l) }.map(|sctl| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.sctl = sctl;
+                    ss
+                }),
                 #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => unsafe {
-                    VsockAddr::from_raw(addr, l).map(|vsock| Self { vsock })
-                },
+                libc::AF_VSOCK => unsafe { VsockAddr::from_raw(addr, l) }.map(|vsock| {
+                    let mut ss: Self = unsafe { mem::zeroed() };
+                    ss.vsock = vsock;
+                    ss
+                }),
                 _ => None,
             }
         }
@@ -2194,6 +2219,30 @@ mod tests {
                 l.s6_addr,
                 [0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8]
             );
+        }
+    }
+
+    #[cfg(feature = "net")]
+    mod storage {
+        use super::*;
+
+        /// Regression test for
+        /// <https://github.com/nix-rust/nix/issues/2612>.
+        ///
+        /// `getifaddrs` builds a `SockaddrStorage` through `from_raw(_, None)`.
+        /// The parts of the union outside the active variant must still be
+        /// initialized, because `Debug`, `len()` and the family accessors read
+        /// them (e.g. `as_unix_addr()` reads `sun_len`). Run under Miri to
+        /// catch uninitialized reads.
+        #[test]
+        fn from_raw_without_len_initializes_storage() {
+            let sin = SockaddrIn::new(10, 0, 0, 1, 8080);
+            let ss = unsafe { SockaddrStorage::from_raw(sin.as_ptr(), None) }
+                .unwrap();
+            let _ = format!("{ss:?}");
+            let _ = ss.len();
+            assert!(ss.as_unix_addr().is_none());
+            assert_eq!(ss.as_sockaddr_in(), Some(&sin));
         }
     }
 
