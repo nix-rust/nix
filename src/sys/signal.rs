@@ -460,7 +460,7 @@ libc_bitflags! {
         /// The handler is reset back to the default at the moment the signal is
         /// delivered.
         SA_RESETHAND;
-        #[cfg(not(any(target_os = "qnx", target_os = "nto")))]
+        #[cfg(not(anyqnx))]
         /// Requests that certain system calls restart if interrupted by this
         /// signal.  See the man page for complete details.
         SA_RESTART;

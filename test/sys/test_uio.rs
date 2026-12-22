@@ -145,7 +145,8 @@ fn test_pread() {
     target_os = "redox",
     target_os = "haiku",
     target_os = "solaris",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    anyqnx,
 )))]
 fn test_pwritev() {
     use std::io::Read;
@@ -185,7 +186,8 @@ fn test_pwritev() {
     target_os = "redox",
     target_os = "haiku",
     target_os = "solaris",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    anyqnx,
 )))]
 fn test_preadv() {
     use std::io::Write;

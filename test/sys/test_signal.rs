@@ -272,7 +272,7 @@ fn test_from_and_into_iterator() {
 }
 
 #[test]
-#[cfg(not(target_os = "redox"))]
+#[cfg(not(any(target_os = "redox", anyqnx)))]
 fn test_sigaction() {
     let _m = crate::SIGNAL_MTX.lock();
     thread::spawn(|| {

@@ -2186,7 +2186,8 @@ mod tests {
         fn test_ipv4addr_to_libc() {
             let s = std::net::Ipv4Addr::new(1, 2, 3, 4);
             let l = ipv4addr_to_libc(s);
-            assert_eq!(l.s_addr, u32::to_be(0x01020304));
+            let s_addr = l.s_addr;
+            assert_eq!(s_addr, u32::to_be(0x01020304));
         }
 
         #[test]
@@ -2313,7 +2314,7 @@ mod tests {
 
         #[test]
         fn size() {
-            #[cfg(any(bsd, target_os = "aix", solarish, target_os = "haiku"))]
+            #[cfg(any(bsd, target_os = "aix", solarish, target_os = "haiku", anyqnx))]
             let l = mem::size_of::<libc::sockaddr_dl>();
             #[cfg(any(linux_android, target_os = "fuchsia"))]
             let l = mem::size_of::<libc::sockaddr_ll>();

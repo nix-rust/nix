@@ -452,7 +452,7 @@ cfg_if! {
         // https://github.com/nix-rust/nix/issues/555
         execve_test_factory!(test_execve, execve, CString::new("/bin/sh").unwrap().as_c_str());
         execve_test_factory!(test_fexecve, fexecve, &File::open("/bin/sh").unwrap());
-    } else if #[cfg(any(solarish, apple_targets, netbsdlike))] {
+    } else if #[cfg(any(anyqnx, solarish, apple_targets, netbsdlike))] {
         execve_test_factory!(test_execve, execve, CString::new("/bin/sh").unwrap().as_c_str());
         // No fexecve() on ios, macos, NetBSD, OpenBSD.
     }
@@ -631,7 +631,7 @@ cfg_if! {
                 skip_if_jailed!("test_acct");
             }
         }
-    } else if #[cfg(not(any(target_os = "redox", target_os = "fuchsia", target_os = "haiku")))] {
+    } else if #[cfg(not(any(anyqnx, target_os = "redox", target_os = "fuchsia", target_os = "haiku")))] {
         macro_rules! require_acct{
             () => {
                 skip_if_not_root!("test_acct");
@@ -645,7 +645,8 @@ cfg_if! {
     target_os = "redox",
     target_os = "fuchsia",
     target_os = "haiku",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    anyqnx,
 )))]
 fn test_acct() {
     use std::process::Command;
@@ -845,8 +846,13 @@ fn test_alarm() {
     let _m = crate::SIGNAL_MTX.lock();
 
     let handler = SigHandler::Handler(alarm_signal_handler);
-    let signal_action =
-        SigAction::new(handler, SaFlags::SA_RESTART, SigSet::empty());
+
+    #[cfg(anyqnx)]
+    let signal_flags = SaFlags::empty();
+    #[cfg(not(anyqnx))]
+    let signal_flags = SaFlags::SA_RESTART;
+
+    let signal_action = SigAction::new(handler, signal_flags, SigSet::empty());
     let old_handler = unsafe {
         sigaction(Signal::SIGALRM, &signal_action)
             .expect("unable to set signal handler for alarm")
