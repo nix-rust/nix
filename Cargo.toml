@@ -107,3 +107,8 @@ path = "test/test_clearenv.rs"
 [[test]]
 name = "test-prctl"
 path = "test/sys/test_prctl.rs"
+
+[patch.crates-io]
+rustix = { git = "https://github.com/lambinoo/rustix.git", rev = "24ce1920b9faf374540483a83026211254fde85f", version = "1.1.6" }
+getrandom-0_3 = { package = "getrandom", git = "https://github.com/lambinoo/getrandom.git", rev = "9f232b718756809d8a1b4849bf685f8e94cc17ef", version = "0.3.4" }
+
