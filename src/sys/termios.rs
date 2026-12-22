@@ -291,15 +291,15 @@ libc_enum! {
         #[cfg(bsd)]
         B28800,
         B38400,
-        #[cfg(not(target_os = "aix"))]
+        #[cfg(not(any(target_os = "aix", anyqnx)))]
         B57600,
         #[cfg(bsd)]
         B76800,
-        #[cfg(not(target_os = "aix"))]
+        #[cfg(not(any(target_os = "aix", anyqnx)))]
         B115200,
         #[cfg(solarish)]
         B153600,
-        #[cfg(not(target_os = "aix"))]
+        #[cfg(not(any(target_os = "aix", anyqnx)))]
         B230400,
         #[cfg(solarish)]
         B307200,
@@ -642,7 +642,7 @@ libc_bitflags! {
         PARODD;
         HUPCL;
         CLOCAL;
-        #[cfg(not(any(target_os = "redox", target_os = "aix")))]
+        #[cfg(not(any(target_os = "redox", target_os = "aix", anyqnx)))]
         CRTSCTS;
         #[cfg(linux_android)]
         CBAUD;
@@ -686,7 +686,7 @@ libc_bitflags! {
         ECHOK;
         ECHO;
         ECHONL;
-        #[cfg(not(any(target_os = "redox", target_os = "cygwin")))]
+        #[cfg(not(any(target_os = "redox", target_os = "cygwin", anyqnx)))]
         ECHOPRT;
         #[cfg(not(target_os = "redox"))]
         ECHOCTL;
@@ -695,20 +695,20 @@ libc_bitflags! {
         #[cfg(bsd)]
         ALTWERASE;
         IEXTEN;
-        #[cfg(not(any(target_os = "redox", target_os = "haiku", target_os = "aix", target_os = "cygwin")))]
+        #[cfg(not(any(target_os = "redox", target_os = "haiku", target_os = "aix", target_os = "cygwin", anyqnx)))]
         EXTPROC;
         TOSTOP;
-        #[cfg(not(target_os = "redox"))]
+        #[cfg(not(any(target_os = "redox", anyqnx)))]
         FLUSHO;
         #[cfg(bsd)]
         NOKERNINFO;
-        #[cfg(not(any(target_os = "redox", target_os = "cygwin")))]
+        #[cfg(not(any(target_os = "redox", target_os = "cygwin", anyqnx)))]
         PENDIN;
         NOFLSH;
         #[cfg(any(linux_android,
                   target_os = "aix",
                   target_os = "haiku",
-                  target_os = "nto"))]
+                  anyqnx))]
         XCASE;
     }
 }
@@ -818,7 +818,7 @@ cfg_if! {
         ///
         /// `cfsetspeed()` sets the input and output baud rate in the given `Termios` structure. Note that
         /// this is part of the 4.4BSD standard and not part of POSIX.
-        #[cfg(not(target_os = "haiku"))]
+        #[cfg(not(any(target_os = "haiku", target_os = "nto")))]
         pub fn cfsetspeed(termios: &mut Termios, baud: BaudRate) -> Result<()> {
             let inner_termios = unsafe { termios.get_libc_termios_mut() };
             let res = unsafe { libc::cfsetspeed(inner_termios, baud as libc::speed_t) };

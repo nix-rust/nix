@@ -15,7 +15,10 @@ fn main() {
         watchos: { target_os = "watchos" },
         tvos: { target_os = "tvos" },
         visionos: { target_os = "visionos" },
-
+        qnx: { target_os = "qnx" }, // QNX8
+        nto: { target_os = "nto" }, // QNX7
+        nto_iopkt: { target_env = "nto71" }, // QNX7.1 with iopkt
+        nto_iosock: { target_env = "nto71_iosock" }, // QNX7.1 with iosock
 
         // cfg aliases we would like to use
         apple_targets: { any(ios, macos, watchos, tvos, visionos) },
@@ -25,11 +28,15 @@ fn main() {
         freebsdlike: { any(dragonfly, freebsd) },
         netbsdlike: { any(netbsd, openbsd) },
         solarish: { any(illumos, solaris) },
+        anyqnx: { any(qnx, nto) },
+        qnx_iosock: { any(qnx, nto_iosock) },
     }
 
     // Below are custom cfg values set during some CI steps.
     println!("cargo:rustc-check-cfg=cfg(fbsd14)");
     println!("cargo:rustc-check-cfg=cfg(qemu)");
-    // Cygwin target, added in 1.86
-    println!("cargo:rustc-check-cfg=cfg(target_os, values(\"cygwin\"))");
+    // Cygwin target, added in 1.86, qnx target in 1.97
+    println!(
+        "cargo:rustc-check-cfg=cfg(target_os, values(\"cygwin\", \"qnx\"))"
+    );
 }

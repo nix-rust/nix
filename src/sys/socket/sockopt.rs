@@ -739,7 +739,8 @@ cfg_if! {
 #[cfg(not(any(
     target_os = "openbsd",
     target_os = "haiku",
-    target_os = "redox"
+    target_os = "redox",
+    nto_iopkt,
 )))]
 #[cfg(feature = "net")]
 sockopt_impl!(
@@ -765,7 +766,8 @@ sockopt_impl!(
 #[cfg(not(any(
     target_os = "openbsd",
     target_os = "haiku",
-    target_os = "redox"
+    target_os = "redox",
+    nto_iopkt,
 )))]
 #[cfg(feature = "net")]
 sockopt_impl!(

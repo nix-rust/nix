@@ -21,7 +21,8 @@ cfg_if! {
         target_os = "aix",
         target_os = "illumos",
         all(target_os = "linux", not(target_env = "gnu")),
-        target_os = "cygwin"
+        target_os = "cygwin",
+        anyqnx,
     ))]{
         use libc::rlimit;
     }
@@ -53,7 +54,8 @@ libc_enum! {
             target_os = "aix",
             target_os = "illumos",
             all(target_os = "linux", not(any(target_env = "gnu", target_env = "uclibc"))),
-            target_os = "cygwin"
+            target_os = "cygwin",
+            anyqnx,
         ), repr(i32))]
     #[non_exhaustive]
     pub enum Resource {

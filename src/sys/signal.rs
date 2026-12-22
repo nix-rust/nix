@@ -108,7 +108,7 @@ libc_enum! {
                       target_os = "redox", target_os = "haiku")))]
         /// Emulator trap
         SIGEMT,
-        #[cfg(not(any(linux_android, target_os = "emscripten",
+        #[cfg(not(any(linux_android, anyqnx, target_os = "emscripten",
                       target_os = "fuchsia", target_os = "redox",
                       target_os = "haiku", target_os = "aix",
                       target_os = "solaris", target_os = "cygwin")))]
@@ -191,7 +191,8 @@ impl FromStr for Signal {
                 target_os = "aix",
                 target_os = "haiku",
                 target_os = "solaris",
-                target_os = "cygwin"
+                target_os = "cygwin",
+                anyqnx,
             )))]
             "SIGINFO" => Signal::SIGINFO,
             _ => return Err(Errno::EINVAL),
@@ -277,7 +278,8 @@ impl Signal {
                 target_os = "aix",
                 target_os = "haiku",
                 target_os = "solaris",
-                target_os = "cygwin"
+                target_os = "cygwin",
+                anyqnx,
             )))]
             Signal::SIGINFO => "SIGINFO",
         }
@@ -361,7 +363,7 @@ const SIGNALS: [Signal; 30] = [
     SIGURG, SIGPOLL, SIGIO, SIGSTOP, SIGTSTP, SIGCONT, SIGTTIN, SIGTTOU,
     SIGVTALRM, SIGPROF, SIGXCPU, SIGXFSZ, SIGTRAP,
 ];
-#[cfg(any(target_os = "solaris", target_os = "cygwin"))]
+#[cfg(any(target_os = "solaris", target_os = "cygwin", anyqnx))]
 #[cfg(feature = "signal")]
 const SIGNALS: [Signal; 30] = [
     SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGKILL,
@@ -377,7 +379,8 @@ const SIGNALS: [Signal; 30] = [
     target_os = "redox",
     target_os = "haiku",
     target_os = "solaris",
-    target_os = "cygwin"
+    target_os = "cygwin",
+    anyqnx,
 )))]
 #[cfg(feature = "signal")]
 const SIGNALS: [Signal; 31] = [
@@ -452,10 +455,12 @@ libc_bitflags! {
         SA_NODEFER;
         /// The system will deliver the signal to the process on a signal stack,
         /// specified by each thread with sigaltstack(2).
+        #[cfg(not(target_os = "nto"))]
         SA_ONSTACK;
         /// The handler is reset back to the default at the moment the signal is
         /// delivered.
         SA_RESETHAND;
+        #[cfg(not(anyqnx))]
         /// Requests that certain system calls restart if interrupted by this
         /// signal.  See the man page for complete details.
         SA_RESTART;

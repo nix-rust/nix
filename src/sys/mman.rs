@@ -82,7 +82,7 @@ libc_bitflags! {
         /// Do not reserve swap space for this mapping.
         ///
         /// This was removed in FreeBSD 11 and is unused in DragonFlyBSD.
-        #[cfg(not(any(freebsdlike, target_os = "aix", target_os = "hurd", target_os = "redox")))]
+        #[cfg(not(any(freebsdlike, target_os = "aix", target_os = "hurd", target_os = "redox", anyqnx)))]
         MAP_NORESERVE;
         /// Populate page tables for a mapping.
         #[cfg(linux_android)]
@@ -226,14 +226,19 @@ libc_enum! {
     #[repr(i32)]
     #[non_exhaustive]
     pub enum MmapAdvise {
+        #[cfg(not(anyqnx))]
         /// No further special treatment. This is the default.
         MADV_NORMAL,
+        #[cfg(not(anyqnx))]
         /// Expect random page references.
         MADV_RANDOM,
+        #[cfg(not(anyqnx))]
         /// Expect sequential page references.
         MADV_SEQUENTIAL,
+        #[cfg(not(anyqnx))]
         /// Expect access in the near future.
         MADV_WILLNEED,
+        #[cfg(not(anyqnx))]
         /// Do not expect access in the near future.
         MADV_DONTNEED,
         /// Free up a given range of pages and its associated backing store.
@@ -281,7 +286,7 @@ libc_enum! {
         #[cfg(linux_android)]
         MADV_DODUMP,
         /// Specify that the application no longer needs the pages in the given range.
-        #[cfg(not(any(target_os = "aix", target_os = "hurd", target_os = "cygwin", target_os = "redox")))]
+        #[cfg(not(any(target_os = "aix", target_os = "hurd", target_os = "cygwin", target_os = "redox", anyqnx)))]
         MADV_FREE,
         /// Request that the system not flush the current range to disk unless it needs to.
         #[cfg(freebsdlike)]
@@ -336,6 +341,21 @@ libc_enum! {
         /// latency on subsequent writes.
         #[cfg(linux_android)]
         MADV_POPULATE_WRITE,
+        #[cfg(anyqnx)]
+        /// No further special treatment. This is the default.
+        POSIX_MADV_NORMAL,
+        #[cfg(anyqnx)]
+        /// Expect random page references.
+        POSIX_MADV_RANDOM,
+        #[cfg(anyqnx)]
+        /// Expect sequential page references.
+        POSIX_MADV_SEQUENTIAL,
+        #[cfg(anyqnx)]
+        /// Expect access in the near future.
+        POSIX_MADV_WILLNEED,
+        #[cfg(anyqnx)]
+        /// Do not expect access in the near future.
+        POSIX_MADV_DONTNEED,
     }
 }
 
@@ -569,8 +589,14 @@ pub unsafe fn madvise(
         }
     };
 
+    #[cfg(not(any(target_os = "qnx", target_os = "nto")))]
+    use libc::madvise as _madvise;
+
+    #[cfg(any(target_os = "qnx", target_os = "nto"))]
+    use libc::posix_madvise as _madvise;
+
     unsafe {
-        Errno::result(libc::madvise(ptr, length, advise as i32)).map(drop)
+        Errno::result(_madvise(ptr, length, advise as i32)).map(drop)
     }
 }
 
