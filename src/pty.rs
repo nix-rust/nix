@@ -31,6 +31,7 @@ feature! {
 #![feature = "process"]
 /// A successful result of [`forkpty()`].
 #[derive(Debug)]
+#[cfg(not(target_os = "aix"))]
 pub enum ForkptyResult {
     /// This is the parent process of the underlying fork.
     Parent {
