@@ -1,3 +1,4 @@
+use nix::errno::Errno;
 use nix::sys::select::*;
 use nix::sys::signal::SigSet;
 use nix::sys::time::{TimeSpec, TimeVal, TimeValLike};
@@ -290,4 +291,31 @@ fn test_select_nfds2() {
     );
     assert!(fd_set.contains(r1.as_fd()));
     assert!(!fd_set.contains(r2.as_fd()));
+}
+
+#[test]
+fn test_select_nfds_exceeds_fd_setsize() {
+    let mut fd_set = FdSet::new();
+    let mut timeout = TimeVal::zero();
+    assert_eq!(
+        Err(Errno::EINVAL),
+        select(FD_SETSIZE as i32 + 1, &mut fd_set, None, None, &mut timeout)
+    );
+}
+
+#[test]
+fn test_pselect_nfds_exceeds_fd_setsize() {
+    let mut fd_set = FdSet::new();
+    let timeout = TimeSpec::zero();
+    assert_eq!(
+        Err(Errno::EINVAL),
+        pselect(
+            FD_SETSIZE as i32 + 1,
+            &mut fd_set,
+            None,
+            None,
+            &timeout,
+            None
+        )
+    );
 }

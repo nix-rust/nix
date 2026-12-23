@@ -163,6 +163,14 @@ impl<'fd> DoubleEndedIterator for Fds<'_, 'fd> {
 
 impl FusedIterator for Fds<'_, '_> {}
 
+/// `FdSet` holds only `FD_SETSIZE` bits, but the kernel reads and writes `nfds` bits of each set.
+fn check_nfds(nfds: c_int) -> Result<()> {
+    if usize::try_from(nfds).map_or(false, |n| n > FD_SETSIZE) {
+        return Err(Errno::EINVAL);
+    }
+    Ok(())
+}
+
 /// Monitors file descriptors for readiness
 ///
 /// Returns the total number of ready file descriptors in all sets. The sets are changed so that all
@@ -220,6 +228,8 @@ where
             .unwrap_or(-1)
             + 1
     });
+
+    check_nfds(nfds)?;
 
     let readfds = readfds
         .map(|set| set as *mut _ as *mut libc::fd_set)
@@ -303,6 +313,8 @@ where
             .max()
             .unwrap_or(-1) + 1
     });
+
+    check_nfds(nfds)?;
 
     let readfds = readfds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
     let writefds = writefds.map(|set| set as *mut _ as *mut libc::fd_set).unwrap_or(null_mut());
