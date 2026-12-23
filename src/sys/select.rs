@@ -182,7 +182,7 @@ fn check_nfds(nfds: c_int) -> Result<()> {
 ///
 /// * `nfds`: The highest file descriptor set in any of the passed `FdSet`s, plus 1. If `None`, this
 ///   is calculated automatically by calling [`FdSet::highest`] on all descriptor sets and adding 1
-///   to the maximum of that. Fails with `EINVAL` if it exceeds `FD_SETSIZE`.
+///   to the maximum of that.
 /// * `readfds`: File descriptors to check for being ready to read.
 /// * `writefds`: File descriptors to check for being ready to write.
 /// * `errorfds`: File descriptors to check for pending error conditions.
@@ -268,7 +268,7 @@ use crate::sys::signal::SigSet;
 ///
 /// * `nfds`: The highest file descriptor set in any of the passed `FdSet`s, plus 1. If `None`, this
 ///   is calculated automatically by calling [`FdSet::highest`] on all descriptor sets and adding 1
-///   to the maximum of that. Fails with `EINVAL` if it exceeds `FD_SETSIZE`.
+///   to the maximum of that.
 /// * `readfds`: File descriptors to check for read readiness
 /// * `writefds`: File descriptors to check for write readiness
 /// * `errorfds`: File descriptors to check for pending error conditions.
