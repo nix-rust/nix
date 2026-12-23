@@ -287,7 +287,12 @@ pub struct UnixAddr {
     /// The length of the valid part of `sun`, including the sun_family field
     /// but excluding any trailing nul.
     // On the BSDs, this field is built into sun
-    #[cfg(not(any(bsd, target_os = "haiku", target_os = "hurd")))]
+    #[cfg(not(any(
+        bsd,
+        target_os = "aix",
+        target_os = "haiku",
+        target_os = "hurd"
+    )))]
     sun_len: u8,
 }
 
@@ -363,9 +368,15 @@ impl UnixAddr {
             let sun_len = (bytes.len()
                 + offset_of!(libc::sockaddr_un, sun_path))
             .try_into()
-            .unwrap();
+            // sun_path is longer than a u8 can describe on AIX
+            .map_err(|_| Errno::ENAMETOOLONG)?;
 
-            #[cfg(any(bsd, target_os = "haiku", target_os = "hurd"))]
+            #[cfg(any(
+                bsd,
+                target_os = "aix",
+                target_os = "haiku",
+                target_os = "hurd"
+            ))]
             {
                 ret.sun_len = sun_len;
             }

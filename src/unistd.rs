@@ -2245,14 +2245,16 @@ pub mod acct {
     /// See also [acct(2)](https://linux.die.net/man/2/acct)
     pub fn enable<P: ?Sized + NixPath>(filename: &P) -> Result<()> {
         let res = filename
-            .with_nix_path(|cstr| unsafe { libc::acct(cstr.as_ptr()) })?;
+            .with_nix_path(|cstr| unsafe {
+                libc::acct(cstr.as_ptr().cast_mut())
+            })?;
 
         Errno::result(res).map(drop)
     }
 
     /// Disable process accounting
     pub fn disable() -> Result<()> {
-        let res = unsafe { libc::acct(ptr::null()) };
+        let res = unsafe { libc::acct(ptr::null_mut()) };
 
         Errno::result(res).map(drop)
     }
