@@ -1088,7 +1088,8 @@ pub fn aio_suspend(
         .map(|x| x.as_ref() as *const libc::aiocb)
         .collect::<Vec<*const libc::aiocb>>();
     let p = v.as_ptr();
-    let timep = match timeout {
+    // Borrow `timeout`: the pointer must stay valid until the call below
+    let timep = match &timeout {
         None => ptr::null::<libc::timespec>(),
         Some(x) => x.as_ref() as *const libc::timespec,
     };

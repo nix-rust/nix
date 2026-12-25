@@ -617,6 +617,38 @@ fn test_aio_suspend() {
     assert_eq!(rcb.as_mut().aio_return().unwrap(), rlen);
 }
 
+// https://github.com/nix-rust/nix/issues/2902
+// Only an optimized build overwrites the timeout if it doesn't live until the
+// call, so run with --release to see a regression.
+#[test]
+#[cfg(any(target_os = "freebsd", target_os = "linux"))]
+#[cfg_attr(all(target_env = "musl", target_arch = "x86_64"), ignore)]
+fn test_aio_suspend_timeout() {
+    use std::os::unix::net::UnixStream;
+
+    // A read that can't complete until something is written
+    let (r, mut w) = UnixStream::pair().unwrap();
+    let mut rbuf = [0u8; 4];
+    let mut rcb = pin!(AioRead::new(
+        r.as_fd(),
+        0, //offset
+        &mut rbuf,
+        0, //priority
+        SigevNotify::SigevNone,
+    ));
+    rcb.as_mut().submit().unwrap();
+
+    let timeout = TimeSpec::milliseconds(100);
+    let start = time::Instant::now();
+    let r = aio_suspend(&[&*rcb], Some(timeout));
+    assert_eq!(r, Err(Errno::EAGAIN));
+    assert!(start.elapsed() < time::Duration::from_secs(10));
+
+    w.write_all(b"abcd").unwrap();
+    aio_suspend(&[&*rcb], None).unwrap();
+    assert_eq!(rcb.as_mut().aio_return().unwrap(), 4);
+}
+
 /// aio_suspend relies on casting Rust Aio* struct pointers to libc::aiocb
 /// pointers.  This test ensures that such casts are valid.
 #[test]
