@@ -248,7 +248,23 @@ impl From<libc::termios> for Termios {
 
 impl From<Termios> for libc::termios {
     fn from(termios: Termios) -> Self {
-        termios.inner.into_inner()
+        let mut raw = termios.inner.into_inner();
+        // The public fields don't have the bits that nix has no name for, so
+        // take those from the original struct.
+        raw.c_iflag = raw.c_iflag & !InputFlags::all().bits()
+            | termios.input_flags.bits();
+        raw.c_oflag = raw.c_oflag & !OutputFlags::all().bits()
+            | termios.output_flags.bits();
+        raw.c_cflag = raw.c_cflag & !ControlFlags::all().bits()
+            | termios.control_flags.bits();
+        raw.c_lflag = raw.c_lflag & !LocalFlags::all().bits()
+            | termios.local_flags.bits();
+        raw.c_cc = termios.control_chars;
+        #[cfg(any(linux_android, target_os = "haiku"))]
+        {
+            raw.c_line = termios.line_discipline;
+        }
+        raw
     }
 }
 
