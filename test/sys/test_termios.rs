@@ -4,7 +4,10 @@ use tempfile::tempfile;
 use nix::errno::Errno;
 use nix::fcntl;
 use nix::pty::openpty;
-use nix::sys::termios::{self, tcgetattr, BaudRate, LocalFlags, OutputFlags};
+use nix::sys::termios::{
+    self, tcgetattr, BaudRate, ControlFlags, InputFlags, LocalFlags,
+    OutputFlags, Termios,
+};
 use nix::unistd::{read, write};
 
 /// Helper function analogous to `std::io::Write::write_all`, but for `Fd`s
@@ -39,6 +42,47 @@ fn test_tcgetattr_pty() {
 fn test_tcgetattr_enotty() {
     let file = tempfile().unwrap();
     assert_eq!(termios::tcgetattr(&file).err(), Some(Errno::ENOTTY));
+}
+
+// Test that changes to the public fields are in the converted struct
+#[test]
+fn test_into_libc_termios() {
+    // openpty uses ptname(3) internally
+    let _m = crate::PTSNAME_MTX.lock();
+
+    let pty = openpty(None, None).expect("openpty failed");
+    let mut termios = tcgetattr(&pty.slave).expect("tcgetattr failed");
+    let before = libc::termios::from(termios.clone());
+
+    termios.input_flags.toggle(InputFlags::ICRNL);
+    termios.output_flags.toggle(OutputFlags::OPOST);
+    termios.control_flags.toggle(ControlFlags::PARENB);
+    termios.local_flags.toggle(LocalFlags::ECHO);
+    termios.control_chars[libc::VEOF] ^= 1;
+    let after = libc::termios::from(termios);
+
+    assert_eq!(after.c_iflag, before.c_iflag ^ libc::ICRNL);
+    assert_eq!(after.c_oflag, before.c_oflag ^ libc::OPOST);
+    assert_eq!(after.c_cflag, before.c_cflag ^ libc::PARENB);
+    assert_eq!(after.c_lflag, before.c_lflag ^ libc::ECHO);
+    assert_eq!(after.c_cc[libc::VEOF], before.c_cc[libc::VEOF] ^ 1);
+}
+
+// Test that flags without a name in nix survive a conversion in both directions
+#[test]
+fn test_libc_termios_roundtrip() {
+    // openpty uses ptname(3) internally
+    let _m = crate::PTSNAME_MTX.lock();
+
+    let pty = openpty(None, None).expect("openpty failed");
+    let mut raw =
+        libc::termios::from(tcgetattr(&pty.slave).expect("tcgetattr failed"));
+    raw.c_iflag = !0;
+    raw.c_oflag = !0;
+    raw.c_cflag = !0;
+    raw.c_lflag = !0;
+
+    assert_eq!(libc::termios::from(Termios::from(raw)), raw);
 }
 
 // Test modifying output flags
