@@ -535,8 +535,20 @@ cfg_if! {
             /// Returns a list of group identifiers (the first one being the
             /// effective GID)
             pub fn groups(&self) -> &[libc::gid_t] {
-                &self.0.cr_groups
+                // The unused entries are 0, which is a valid GID.
+                &self.0.cr_groups[..self.0.cr_ngroups as usize]
             }
+        }
+
+        #[cfg(test)]
+        #[test]
+        fn xucred_groups_excludes_unused_entries() {
+            let mut cred: libc::xucred = unsafe { mem::zeroed() };
+            cred.cr_ngroups = 2;
+            cred.cr_groups[0] = 65;
+
+            // The second group is a real GID 0, unlike the rest of the array.
+            assert_eq!(XuCred(cred).groups(), [65, 0]);
         }
     }
 }
