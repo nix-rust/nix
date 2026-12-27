@@ -2074,16 +2074,13 @@ impl<'a> Iterator for IoSliceIterator<'a> {
 /// through the API and would stay open until the process exits. Close them,
 /// keeping the promise that a truncated buffer yields no control messages.
 ///
+/// A receive that stored nothing reports a control message length of zero, and
+/// `CMSG_FIRSTHDR` returns null for that, so the loop below does nothing.
+///
 /// # Safety
 /// `mhdr` must describe a control buffer that `recvmsg` or `recvmmsg` filled in.
 #[cfg(linux_android)]
 unsafe fn close_truncated_cmsgs(mhdr: &msghdr) {
-    // A truncated receive stores either nothing, and then reports a control
-    // message length of zero, or one shortened control message.
-    if mhdr.msg_controllen == 0 {
-        return;
-    }
-
     let mhdr = mhdr as *const msghdr;
     let mut cmsg = unsafe { CMSG_FIRSTHDR(mhdr) };
     while !cmsg.is_null() {
