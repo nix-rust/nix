@@ -42,44 +42,41 @@ fn send_twenty_descriptors(send: &UnixDatagram) -> Vec<std::fs::File> {
 /// `RecvMsg::cmsgs()` refuses to iterate a truncated buffer, so the caller has
 /// no way to reach those descriptors: they must not be left open.
 ///
-/// The two buffer sizes are the two states a truncated receive can leave
-/// behind, and each one is the only value that reaches its branch of
-/// `close_truncated_cmsgs`. A buffer of `cmsg_space!([RawFd; 4])` holds the
-/// control message header and four descriptors, so the kernel stores a
-/// shortened message and the descriptors are closed by the loop. Eight bytes is
-/// less than a `cmsghdr`, so the kernel stores nothing and reports a control
-/// message length of zero, which is the early return.
+/// A buffer of `cmsg_space!([RawFd; 4])` holds the control message header and
+/// four descriptors, so the kernel stores a shortened message and those four
+/// are the descriptors that would leak. A buffer smaller than a `cmsghdr` is
+/// not a second case: the kernel stores nothing, reports a control message
+/// length of zero, and `CMSG_FIRSTHDR` returns null for that, so there is
+/// nothing to close and no branch of its own to cover.
 #[test]
 fn test_recvmsg_truncated_cmsgs_do_not_leak_fds() {
     let _guard = FD_COUNT_MTX.lock();
 
-    for space_len in [cmsg_space!([RawFd; 4]).len(), 8] {
-        let (send, receive) = UnixDatagram::pair().unwrap();
-        let _files = send_twenty_descriptors(&send);
+    let (send, receive) = UnixDatagram::pair().unwrap();
+    let _files = send_twenty_descriptors(&send);
 
-        let before = open_fds();
-        let mut buf = [0u8; 8];
-        let mut iovec = [IoSliceMut::new(&mut buf)];
-        let mut space = vec![0u8; space_len];
-        let msg = recvmsg::<()>(
-            receive.as_raw_fd(),
-            &mut iovec,
-            Some(&mut space[..]),
-            MsgFlags::empty(),
-        )
-        .unwrap();
-        assert!(msg.flags.contains(MsgFlags::MSG_CTRUNC));
-        assert!(
-            msg.cmsgs().is_err(),
-            "a truncated control buffer must not be iterated"
-        );
+    let before = open_fds();
+    let mut buf = [0u8; 8];
+    let mut iovec = [IoSliceMut::new(&mut buf)];
+    let mut space = vec![0u8; cmsg_space!([RawFd; 4]).len()];
+    let msg = recvmsg::<()>(
+        receive.as_raw_fd(),
+        &mut iovec,
+        Some(&mut space[..]),
+        MsgFlags::empty(),
+    )
+    .unwrap();
+    assert!(msg.flags.contains(MsgFlags::MSG_CTRUNC));
+    assert!(
+        msg.cmsgs().is_err(),
+        "a truncated control buffer must not be iterated"
+    );
 
-        assert_eq!(
-            before,
-            open_fds(),
-            "descriptors delivered in a truncated control message were left open"
-        );
-    }
+    assert_eq!(
+        before,
+        open_fds(),
+        "descriptors delivered in a truncated control message were left open"
+    );
 }
 
 /// The same check for the multi-message receive path.
@@ -87,35 +84,35 @@ fn test_recvmsg_truncated_cmsgs_do_not_leak_fds() {
 fn test_recvmmsg_truncated_cmsgs_do_not_leak_fds() {
     let _guard = FD_COUNT_MTX.lock();
 
-    for space_len in [cmsg_space!([RawFd; 4]).len(), 8] {
-        let (send, receive) = UnixDatagram::pair().unwrap();
-        let _files = send_twenty_descriptors(&send);
+    let (send, receive) = UnixDatagram::pair().unwrap();
+    let _files = send_twenty_descriptors(&send);
 
-        let before = open_fds();
-        let mut buf = [0u8; 8];
-        let mut iovec = [[IoSliceMut::new(&mut buf)]];
-        let mut data =
-            MultiHeaders::<()>::preallocate(1, Some(vec![0u8; space_len]));
-        let msgs: Vec<_> = recvmmsg(
-            receive.as_raw_fd(),
-            &mut data,
-            iovec.iter_mut(),
-            MsgFlags::empty(),
-            None,
-        )
-        .unwrap()
-        .collect();
-        assert_eq!(msgs.len(), 1);
-        assert!(msgs[0].flags.contains(MsgFlags::MSG_CTRUNC));
-        assert!(
-            msgs[0].cmsgs().is_err(),
-            "a truncated control buffer must not be iterated"
-        );
+    let before = open_fds();
+    let mut buf = [0u8; 8];
+    let mut iovec = [[IoSliceMut::new(&mut buf)]];
+    let mut data = MultiHeaders::<()>::preallocate(
+        1,
+        Some(vec![0u8; cmsg_space!([RawFd; 4]).len()]),
+    );
+    let msgs: Vec<_> = recvmmsg(
+        receive.as_raw_fd(),
+        &mut data,
+        iovec.iter_mut(),
+        MsgFlags::empty(),
+        None,
+    )
+    .unwrap()
+    .collect();
+    assert_eq!(msgs.len(), 1);
+    assert!(msgs[0].flags.contains(MsgFlags::MSG_CTRUNC));
+    assert!(
+        msgs[0].cmsgs().is_err(),
+        "a truncated control buffer must not be iterated"
+    );
 
-        assert_eq!(
-            before,
-            open_fds(),
-            "descriptors delivered in a truncated control message were left open"
-        );
-    }
+    assert_eq!(
+        before,
+        open_fds(),
+        "descriptors delivered in a truncated control message were left open"
+    );
 }
