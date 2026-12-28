@@ -5,7 +5,6 @@ pub use libc::c_ulong;
 pub use libc::stat as FileStat;
 pub use libc::{dev_t, mode_t};
 
-#[cfg(not(target_os = "redox"))]
 use crate::fcntl::AtFlags;
 use crate::sys::time::{TimeSpec, TimeVal};
 use crate::{errno::Errno, NixPath, Result};
@@ -166,7 +165,7 @@ pub fn mknod<P: ?Sized + NixPath>(
 }
 
 /// Create a special or ordinary file, relative to a given directory.
-#[cfg(not(any(apple_targets, target_os = "redox", target_os = "haiku")))]
+#[cfg(not(any(apple_targets, target_os = "haiku")))]
 pub fn mknodat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -244,7 +243,6 @@ pub fn fstat<Fd: std::os::fd::AsFd>(fd: Fd) -> Result<FileStat> {
     Ok(unsafe { dst.assume_init() })
 }
 
-#[cfg(not(target_os = "redox"))]
 pub fn fstatat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     pathname: &P,
@@ -304,7 +302,6 @@ pub enum FchmodatFlags {
 /// # References
 ///
 /// [fchmodat(2)](https://pubs.opengroup.org/onlinepubs/9699919799/functions/fchmodat.html).
-#[cfg(not(target_os = "redox"))]
 pub fn fchmodat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -431,7 +428,6 @@ pub enum UtimensatFlags {
 /// # References
 ///
 /// [utimensat(2)](https://pubs.opengroup.org/onlinepubs/9699919799/functions/utimens.html).
-#[cfg(not(target_os = "redox"))]
 pub fn utimensat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
@@ -466,7 +462,6 @@ pub fn utimensat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
 /// then `dirfd` is ignored.
 ///
 /// [link]: crate::fcntl::AT_FDCWD
-#[cfg(not(target_os = "redox"))]
 pub fn mkdirat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
     dirfd: Fd,
     path: &P,
