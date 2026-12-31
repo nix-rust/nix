@@ -587,12 +587,24 @@ impl SigSet {
     pub fn wait(&self) -> Result<Signal> {
         use std::convert::TryFrom;
 
-        let mut signum = mem::MaybeUninit::uninit();
-        let res = unsafe { libc::sigwait(&self.sigset as *const libc::sigset_t, signum.as_mut_ptr()) };
+        loop {
+            let mut signum: libc::c_int = 0;
+            let res = unsafe {
+                libc::sigwait(&self.sigset as *const libc::sigset_t, &mut signum)
+            };
 
-        Errno::result(res).map(|_| unsafe {
-            Signal::try_from(signum.assume_init()).unwrap()
-        })
+            match res {
+                0 if signum == 0 => {
+                    // On Darwin, libpthread's sigwait translates kernel EINTR
+                    // into a 0 return without writing *sig. Retry until a
+                    // signal is actually delivered.
+                    continue;
+                }
+                0 => return Signal::try_from(signum),
+                -1 => return Err(Errno::last()),
+                err => return Err(Errno::from_raw(err)),
+            }
+        }
     }
 
     /// Wait for a signal

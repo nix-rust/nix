@@ -334,6 +334,56 @@ fn test_sigwait() {
     .unwrap();
 }
 
+#[test]
+#[cfg(not(target_os = "redox"))]
+fn test_sigwait_retries_on_interruption() {
+    let _m = crate::SIGNAL_MTX.lock();
+
+    static HANDLER_RUNS: AtomicBool = AtomicBool::new(false);
+    extern "C" fn noop_handler(_: libc::c_int) {
+        HANDLER_RUNS.store(true, Ordering::SeqCst);
+    }
+
+    let act = SigAction::new(
+        SigHandler::Handler(noop_handler),
+        SaFlags::empty(),
+        SigSet::empty(),
+    );
+    let old_act = unsafe { sigaction(SIGUSR2, &act) }.unwrap();
+
+    // Block SIGUSR1 on the waiting thread while keeping SIGUSR2 unblocked so
+    // an incoming SIGUSR2 interrupts sigwait (which on Darwin returns 0 without
+    // writing *sig) before SIGUSR1 is delivered.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = thread::spawn(move || {
+        let mut unblock = SigSet::empty();
+        unblock.add(SIGUSR2);
+        unblock.thread_unblock().unwrap();
+
+        let mut wait_set = SigSet::empty();
+        wait_set.add(SIGUSR1);
+        wait_set.thread_block().unwrap();
+
+        let tid = unsafe { libc::pthread_self() };
+        tx.send(tid as usize).unwrap();
+        wait_set.wait()
+    });
+
+    let waiter_tid = rx.recv().unwrap() as libc::pthread_t;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    unsafe {
+        libc::pthread_kill(waiter_tid, libc::SIGUSR2);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    unsafe {
+        libc::pthread_kill(waiter_tid, libc::SIGUSR1);
+    }
+
+    let result = handle.join().unwrap();
+    unsafe { sigaction(SIGUSR2, &old_act) }.unwrap();
+    assert_eq!(result.unwrap(), SIGUSR1);
+}
+
 #[cfg(any(
     bsd,
     linux_android,
